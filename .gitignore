@@ -39,3 +39,9 @@ android/
 .vscode/
 .idea/
 .kotlin/
+
+# Live E2E generated evidence (uploaded as CI artifacts)
+Test Results/
+automation/reports/
+automation/screenshots/
+automation/logs/

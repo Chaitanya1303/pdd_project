@@ -5,6 +5,9 @@ import tailwindcss from "@tailwindcss/vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 
 export default defineConfig(async ({ command }) => {
+  const isGitHubPages = process.env.GITHUB_PAGES === "true";
+  const basePath = process.env.VITE_BASE_PATH || "/";
+
   const plugins = [
     tsconfigPaths({ projects: ["./tsconfig.json"] }),
     tailwindcss(),
@@ -16,12 +19,22 @@ export default defineConfig(async ({ command }) => {
           specifiers: ["server-only"]
         }
       },
-      server: { entry: "server" }
+      server: { entry: "server" },
+      ...(isGitHubPages
+        ? {
+            spa: {
+              enabled: true,
+              prerender: {
+                outputPath: "/index.html"
+              }
+            }
+          }
+        : {})
     }),
     react()
   ];
 
-  if (command === "build") {
+  if (command === "build" && !isGitHubPages) {
     const nitroMod = await import("nitro/vite");
     plugins.push(
       nitroMod.nitro({
@@ -36,6 +49,7 @@ export default defineConfig(async ({ command }) => {
   }
 
   return {
+    base: basePath,
     server: {
       host: "::",
       port: 8080

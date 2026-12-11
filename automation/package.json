@@ -1,0 +1,16 @@
+{
+  "name": "glowtics-selenium-automation",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Enterprise Selenium WebDriver E2E automation, Excel/HTML reporting, and live GitHub Pages deployment verification framework",
+  "scripts": {
+    "test:e2e": "node tests/runAll.mjs",
+    "verify:deploy": "node utils/deployVerify.mjs",
+    "verify:catalog": "node utils/verifyCatalog.mjs"
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "selenium-webdriver": "^4.28.1"
+  }
+}

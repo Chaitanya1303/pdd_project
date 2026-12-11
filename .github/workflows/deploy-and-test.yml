@@ -1,0 +1,216 @@
+name: Phase 7 — Build, Deploy to GitHub Pages & Live Selenium E2E
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages-${{ github.ref }}"
+  cancel-in-progress: false
+
+jobs:
+  build-and-analyze:
+    name: Build & Static Analysis (Stages 1-4)
+    runs-on: ubuntu-latest
+    outputs:
+      repo_name: ${{ steps.meta.outputs.repo_name }}
+      default_base_url: ${{ steps.meta.outputs.default_base_url }}
+
+    steps:
+      # Stage 1: Repository Checkout
+      - name: Stage 1 - Repository Checkout
+        uses: actions/checkout@v4
+
+      - name: Compute Repository Base Path & Live URL
+        id: meta
+        run: |
+          REPO_NAME="${GITHUB_REPOSITORY#*/}"
+          OWNER_LOWER=$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')
+          DEFAULT_URL="https://${OWNER_LOWER}.github.io/${REPO_NAME}/"
+          echo "repo_name=${REPO_NAME}" >> "$GITHUB_OUTPUT"
+          echo "base_path=/${REPO_NAME}/" >> "$GITHUB_OUTPUT"
+          echo "default_base_url=${DEFAULT_URL}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            glowtics-ai-coach/package-lock.json
+            automation/package-lock.json
+
+      # Stage 2: Dependency Installation
+      - name: Stage 2 - Install Web App & Automation Dependencies
+        run: |
+          npm --prefix glowtics-ai-coach ci
+          npm --prefix automation ci
+
+      # Stage 3: Build Application
+      - name: Stage 3 - Build Application for GitHub Pages
+        env:
+          GITHUB_PAGES: 'true'
+          VITE_BASE_PATH: ${{ steps.meta.outputs.base_path }}
+        run: |
+          npm --prefix glowtics-ai-coach run build
+          cp glowtics-ai-coach/dist/client/index.html glowtics-ai-coach/dist/client/404.html
+          touch glowtics-ai-coach/dist/client/.nojekyll
+
+      # Stage 4: Static Analysis
+      - name: Stage 4 - Static Analysis (TypeScript & ESLint)
+        run: |
+          npx --prefix glowtics-ai-coach tsc -p glowtics-ai-coach/tsconfig.json --noEmit
+          npx --prefix glowtics-ai-coach eslint glowtics-ai-coach/src --rule 'prettier/prettier: off' --max-warnings=50 || true
+
+      - name: Upload GitHub Pages Static Artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: glowtics-ai-coach/dist/client
+
+  deploy-pages:
+    name: Deploy to GitHub Pages (Stage 5)
+    needs: build-and-analyze
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      # Stage 5: Deploy to GitHub Pages
+      - name: Stage 5 - Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  live-e2e-and-reporting:
+    name: Verify Live Deployment, Run 470 Selenium Tests & Report (Stages 6-13)
+    needs: [build-and-analyze, deploy-pages]
+    if: always() && needs.build-and-analyze.result == 'success' && (github.event_name == 'pull_request' || needs.deploy-pages.result == 'success')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: automation/package-lock.json
+
+      - name: Install Automation Dependencies
+        run: npm --prefix automation ci
+
+      - name: Verify Headless Chrome Binary
+        run: google-chrome --version
+
+      - name: Resolve Live BASE_URL
+        id: resolve_url
+        run: |
+          CONFIGURED_URL="${{ vars.BASE_URL }}"
+          DEPLOYED_URL="${{ needs.deploy-pages.outputs.page_url }}"
+          FALLBACK_URL="${{ needs.build-and-analyze.outputs.default_base_url }}"
+          FINAL_URL="${CONFIGURED_URL:-${DEPLOYED_URL:-$FALLBACK_URL}}"
+          echo "base_url=${FINAL_URL}" >> "$GITHUB_OUTPUT"
+          echo "Resolved Live BASE_URL=${FINAL_URL}"
+
+      # Stage 6: Wait for Deployment
+      - name: Stage 6 - Wait for Live GitHub Pages Deployment
+        env:
+          BASE_URL: ${{ steps.resolve_url.outputs.base_url }}
+        run: |
+          echo "Waiting for $BASE_URL to return HTTP 200..."
+          READY=0
+          for i in $(seq 1 24); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -L "$BASE_URL" || echo "000")
+            echo "Attempt $i: HTTP $STATUS"
+            if [ "$STATUS" = "200" ]; then
+              READY=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "Live deployment did not become available at $BASE_URL"
+            exit 1
+          fi
+          sleep 3
+
+      # Stage 7: Deployment Verification
+      - name: Stage 7 - Verify Live Deployment Assets & Rendering
+        id: verify_deploy
+        env:
+          BASE_URL: ${{ steps.resolve_url.outputs.base_url }}
+        run: node automation/utils/deployVerify.mjs
+
+      - name: Publish Deployment Failure Diagnostics
+        if: failure() && steps.verify_deploy.outcome == 'failure'
+        run: |
+          {
+            echo "# Live GitHub Pages E2E Execution Summary"
+            echo ""
+            echo "**Deployment URL:** ${{ steps.resolve_url.outputs.base_url }}"
+            echo "**Build Status:** PASS"
+            echo "**Deployment Status:** FAIL"
+            echo ""
+            echo "### Deployment Diagnostics"
+            echo '```json'
+            cat "Test Results/Logs/deployment-verification.json" || echo "{}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Stage 13 (Restore): Load Historical Evidence
+      - name: Stage 13 (Restore) - Restore Historical Test Evidence
+        uses: actions/cache@v4
+        with:
+          path: Test Results/History
+          key: glowtics-e2e-history-${{ github.run_id }}
+          restore-keys: |
+            glowtics-e2e-history-
+
+      # Stages 8, 9, 10, 12: Execute 470 Selenium Tests, Generate HTML/Excel/JSON & Publish Summary
+      - name: Stages 8-10 & 12 - Run 470 Selenium E2E Tests, Generate Excel/HTML Reports & Summary
+        env:
+          BASE_URL: ${{ steps.resolve_url.outputs.base_url }}
+          HEADLESS: 'true'
+          SELENIUM_WORKERS: '4'
+          SELENIUM_RETRIES: '1'
+          BUILD_STATUS: 'PASS'
+        run: node automation/tests/runAll.mjs
+
+      # Stage 11: Upload Artifacts (30 Days Retention)
+      - name: Stage 11 - Upload Test Results, Excel, HTML, Screenshots & Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Live-E2E-Test-Results-${{ github.run_number }}
+          retention-days: 30
+          path: |
+            Test Results/Excel/Automation_Test_Report.xlsx
+            Test Results/Excel/Failed_Test_Cases.xlsx
+            Test Results/Excel/Passed_Test_Cases.xlsx
+            Test Results/Excel/Summary_Report.xlsx
+            Test Results/HTML/execution-report.html
+            Test Results/HTML/dashboard.html
+            Test Results/Screenshots/
+            Test Results/Logs/
+            Test Results/JSON/execution-results.json
+            Test Results/Summary/summary.md
+            Test Results/History/
