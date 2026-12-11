@@ -27,8 +27,8 @@ function buildCategoryCases(prefix, moduleName, count, templates) {
 export function generateTestCatalog() {
   const catalog = [];
 
-  // 1. Authentication (40)
-  catalog.push(...buildCategoryCases("TC-AUTH", "Authentication", 40, [
+  // 1. Authentication (45)
+  catalog.push(...buildCategoryCases("TC-AUTH", "Authentication", 45, [
     {
       name: "Verify Sign In button opens Auth modal from Landing Nav",
       priority: "Critical",
@@ -95,8 +95,8 @@ export function generateTestCatalog() {
     },
   ]));
 
-  // 2. Authorization (40)
-  catalog.push(...buildCategoryCases("TC-AUTHZ", "Authorization", 40, [
+  // 2. Authorization (45)
+  catalog.push(...buildCategoryCases("TC-AUTHZ", "Authorization", 45, [
     {
       name: "Verify unauthenticated user cannot see protected navigation tabs",
       priority: "Critical",
@@ -131,8 +131,8 @@ export function generateTestCatalog() {
     },
   ]));
 
-  // 3. Navigation (30)
-  catalog.push(...buildCategoryCases("TC-NAV", "Navigation", 30, [
+  // 3. Navigation (40)
+  catalog.push(...buildCategoryCases("TC-NAV", "Navigation", 40, [
     {
       name: "Verify TopNav switches to Analyze tab",
       priority: "High",
@@ -323,8 +323,8 @@ export function generateTestCatalog() {
     },
   ]));
 
-  // 7. Input Validation (40)
-  catalog.push(...buildCategoryCases("TC-VAL", "Input Validation", 40, [
+  // 7. Input Validation (45)
+  catalog.push(...buildCategoryCases("TC-VAL", "Input Validation", 45, [
     {
       name: "Verify Auth Sign In email field enforces HTML5 email format validation",
       priority: "Critical",
@@ -467,8 +467,8 @@ export function generateTestCatalog() {
     },
   ]));
 
-  // 11. Accessibility (20)
-  catalog.push(...buildCategoryCases("TC-A11Y", "Accessibility", 20, [
+  // 11. Accessibility (25)
+  catalog.push(...buildCategoryCases("TC-A11Y", "Accessibility", 25, [
     {
       name: "Verify document root has lang='en' attribute and non-empty title",
       priority: "High",

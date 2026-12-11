@@ -99,7 +99,7 @@ jobs:
         uses: actions/deploy-pages@v4
 
   live-e2e-and-reporting:
-    name: Verify Live Deployment, Run 470 Selenium Tests & Report (Stages 6-13)
+    name: Verify Live Deployment, Run 500 Selenium Tests & Report (Stages 6-13)
     needs: [build-and-analyze, deploy-pages]
     if: always() && needs.build-and-analyze.result == 'success' && (github.event_name == 'pull_request' || needs.deploy-pages.result == 'success')
     runs-on: ubuntu-latest
@@ -185,8 +185,8 @@ jobs:
           restore-keys: |
             glowtics-e2e-history-
 
-      # Stages 8, 9, 10, 12: Execute 470 Selenium Tests, Generate HTML/Excel/JSON & Publish Summary
-      - name: Stages 8-10 & 12 - Run 470 Selenium E2E Tests, Generate Excel/HTML Reports & Summary
+      # Stages 8, 9, 10, 12: Execute 500 Selenium Tests, Generate HTML/Excel/JSON & Publish Summary
+      - name: Stages 8-10 & 12 - Run 500 Selenium E2E Tests, Generate Excel/HTML Reports & Summary
         env:
           BASE_URL: ${{ steps.resolve_url.outputs.base_url }}
           HEADLESS: 'true'

@@ -17,7 +17,7 @@ Glowtics-AI/
 │   │   └── runAll.mjs                # Parallel worker-pool runner, retries & quality gate (>=95% pass)
 │   ├── utils/
 │   │   ├── deployVerify.mjs          # Live HTTP 200, CSS, JS, and HTML verification
-│   │   ├── testCatalog.mjs           # 470 structured test cases across 14 categories
+│   │   ├── testCatalog.mjs           # 500 structured test cases across 14 categories
 │   │   ├── excelGenerator.mjs        # 4 Excel workbooks (6 sheets in Automation_Test_Report.xlsx)
 │   │   ├── reportGenerator.mjs       # HTML reports, JSON results, summary.md & GitHub Summary
 │   │   ├── screenshot.mjs            # Failure screenshot capture
@@ -97,7 +97,7 @@ Every `push` to `main` / `master` (or manual `workflow_dispatch`) executes:
 3. Static analysis (`tsc --noEmit`, ESLint).
 4. GitHub Pages deployment via `actions/deploy-pages@v4`.
 5. Live availability polling & asset verification (`deployVerify.mjs`).
-6. Parallel execution of **470** Selenium tests against the live deployed URL.
+6. Parallel execution of **500** Selenium tests against the live deployed URL.
 7. Excel (`Automation_Test_Report.xlsx`, `Failed_Test_Cases.xlsx`, `Passed_Test_Cases.xlsx`, `Summary_Report.xlsx`), HTML (`execution-report.html`, `dashboard.html`), JSON, screenshot, log, and Markdown summary generation.
 8. Artifact upload (30-day retention) + `$GITHUB_STEP_SUMMARY` + historical run trend persistence.
 

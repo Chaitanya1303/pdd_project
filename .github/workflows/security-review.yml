@@ -1,0 +1,124 @@
+name: Backend Security Review, SAST, Dependency Scan & Performance Audit
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: read
+
+jobs:
+  dependency-review:
+    name: Dependency Review (PR)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run GitHub Dependency Review
+        uses: actions/dependency-review-action@v4
+        continue-on-error: true
+        with:
+          fail-on-severity: critical
+
+  security-audit:
+    name: Backend Discovery, SAST, Dependency Scan, API & Performance Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            GlowTics/server/package-lock.json
+            automation/package-lock.json
+
+      - name: Set up Python (for Semgrep)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Backend & Automation Dependencies
+        run: |
+          npm --prefix GlowTics/server ci
+          npm --prefix automation ci
+
+      - name: 1. Automatically Detect Backend Framework & Stack
+        run: |
+          mkdir -p "Vulnerability Test Results"
+          node tests/security/detect_stack.mjs | tee "Vulnerability Test Results/detected-stack.json"
+
+      - name: 2. Run Semgrep SAST Scan
+        continue-on-error: true
+        run: |
+          pip install --quiet semgrep
+          semgrep scan --config p/security-audit --config p/nodejs --json --output "Vulnerability Test Results/semgrep-results.json" GlowTics/server glowtics-ai-coach/src || true
+
+      - name: 3. Run Trivy Vulnerability & Misconfiguration Scan
+        uses: aquasecurity/trivy-action@0.28.0
+        continue-on-error: true
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'json'
+          output: 'Vulnerability Test Results/trivy-results.json'
+          ignore-unfixed: false
+
+      - name: 4. Run Gitleaks Secret Scan
+        continue-on-error: true
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:latest detect --source="/repo" --report-format=json --report-path="/repo/Vulnerability Test Results/gitleaks-results.json" --exit-code=0 || true
+
+      - name: 5. Run npm Dependency Audit
+        run: |
+          npm --prefix GlowTics/server audit --json > "Vulnerability Test Results/npm-audit.json" || true
+
+      - name: 6-7. Run Non-Destructive Backend Unit & API Security Tests
+        run: node --test tests/security/backend_api.test.mjs
+
+      - name: Verify 500 Live E2E & 500 Backend Test Case Catalogs
+        run: |
+          node automation/utils/verifyCatalog.mjs
+          node tests/security/generate_audit_deliverables.mjs
+
+      - name: 8. Run Backend Baseline Performance Test (100 VUs / 60s)
+        env:
+          PORT: '3100'
+          GEMINI_API_KEY: 'ci-security-perf-key'
+          JWT_SECRET: 'ci-security-perf-secret'
+        run: |
+          set -o pipefail
+          node GlowTics/server/server.js > "Vulnerability Test Results/server-perf.log" 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3100/health >/dev/null; then
+              break
+            fi
+            sleep 0.5
+          done
+          node tests/load_test.mjs --url http://127.0.0.1:3100/health --vus 100 --duration 60 | tee "Vulnerability Test Results/ci-load-test.txt"
+
+      - name: 9-11. Evaluate Critical-Only Security Gate & Publish Summary
+        id: gate
+        if: always()
+        run: node tests/security/evaluate_gate.mjs
+
+      - name: Upload Security, Dependency, Excel & Performance Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Backend-Security-Audit-Reports-${{ github.run_number }}
+          retention-days: 30
+          path: Vulnerability Test Results/
