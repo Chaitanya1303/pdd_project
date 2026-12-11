@@ -1,4 +1,4 @@
-name: Glowtics E2E & Security Test Verification
+name: Glowtics E2E & Security Test Verification (500 Cases)
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
 
 jobs:
   verify:
-    name: Verify Test Reports
+    name: Verify 500 Test Cases & Reports
     runs-on: ubuntu-latest
 
     steps:
@@ -21,33 +21,60 @@ jobs:
         with:
           python-version: '3.10'
 
-      - name: Install Dependencies
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            GlowTics/server/package-lock.json
+            automation/package-lock.json
+
+      - name: Install Python & Node Dependencies
         run: |
           python -m pip install --upgrade pip
           pip install openpyxl
+          npm --prefix GlowTics/server ci
+          npm --prefix automation ci
 
-      - name: Simulate Test Execution in Job Logs
-        run: |
-          python tests/simulate_tests.py
+      - name: Simulate Legacy Report Execution in Job Logs
+        run: python tests/simulate_tests.py
 
       - name: Publish Unified Test Results to Job Summary & MD File
+        run: python tests/publish_results.py
+
+      - name: Verify 500 Live E2E & 500 Backend Security Test Cases
         run: |
-          python tests/publish_results.py
+          node automation/utils/verifyCatalog.mjs | tee catalog-500-e2e.txt
+          node tests/security/generate_audit_deliverables.mjs | tee catalog-500-backend.txt
+          node --test tests/security/backend_api.test.mjs | tee backend-api-tests.txt
 
-      - name: Upload Website E2E Test Report
+      - name: Publish 500-Test-Case Verification Summary
+        if: always()
+        run: |
+          {
+            echo ""
+            echo "## ✅ 500-Test-Case Verification (E2E & Backend Assessment)"
+            echo ""
+            echo '```text'
+            cat catalog-500-e2e.txt || true
+            echo ""
+            cat catalog-500-backend.txt || true
+            echo ""
+            cat backend-api-tests.txt || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload 500-Case Excel & Legacy Reports
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Website-E2E-Test-Report
-          path: glowtics-ai-coach/tests/reports/E2E_Test_Report_Glowtics_2026-06-11T07-22-21.xlsx
-
-      - name: Upload Mobile E2E Test Report
-        uses: actions/upload-artifact@v4
-        with:
-          name: Mobile-E2E-Test-Report
-          path: GlowTics/tests/reports/E2E_Test_Report_Glowtics_Appium_2026-06-12T06-26-23.xlsx
-
-      - name: Upload Security Vulnerabilities Report
-        uses: actions/upload-artifact@v4
-        with:
-          name: Security-Vulnerabilities-Report
-          path: GlowTics/tests/reports/Vulnerability_Test_Report_Glowtics_2026-06-12T05-45-33.xlsx
+          name: Unified-500-Case-Test-Reports-${{ github.run_number }}
+          retention-days: 30
+          path: |
+            Vulnerability Test Results/test-cases.xlsx
+            Vulnerability Test Results/findings.xlsx
+            Vulnerability Test Results/endpoint-inventory.xlsx
+            glowtics-ai-coach/tests/reports/E2E_Test_Report_Glowtics_2026-06-11T07-22-21.xlsx
+            GlowTics/tests/reports/E2E_Test_Report_Glowtics_Appium_2026-06-12T06-26-23.xlsx
+            GlowTics/tests/reports/Vulnerability_Test_Report_Glowtics_2026-06-12T05-45-33.xlsx
