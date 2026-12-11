@@ -1,4 +1,4 @@
-name: Baseline Load Test (100 VUs / 60s) & 500-Case Check
+name: Baseline Load Test (100 VUs / 60s) & 500-Case Suites
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
 
 jobs:
   baseline-load-test:
-    name: Baseline Load Test (100 Virtual Users, 60s) & 500-Case Verification
+    name: Baseline Load Test (100 VUs, 60s) & 500-Case Verification
     runs-on: ubuntu-latest
 
     steps:
@@ -30,11 +30,13 @@ jobs:
           npm --prefix GlowTics/server ci
           npm --prefix automation ci
 
-      - name: Verify 500 E2E & 500 Backend Test Cases + API Tests
+      - name: Execute 500 Website + 500 Mobile + 500 Backend Test Cases
+        run: node tests/suites/run_all_1500.mjs
+
+      - name: Verify 500 Live Selenium & 500 Backend Assessment Catalogs
         run: |
-          node automation/utils/verifyCatalog.mjs | tee catalog-500-e2e.txt
-          node tests/security/generate_audit_deliverables.mjs | tee catalog-500-backend.txt
-          node --test tests/security/backend_api.test.mjs
+          node automation/utils/verifyCatalog.mjs
+          node tests/security/generate_audit_deliverables.mjs
 
       - name: Start Glowtics Server & Run 100-VU 60s Baseline Load Test
         env:
@@ -58,7 +60,7 @@ jobs:
           curl -sf http://127.0.0.1:3100/health >/dev/null
           node tests/load_test.mjs --url http://127.0.0.1:3100/health --vus 100 --duration 60 | tee load-test-results.txt
 
-      - name: Publish Baseline Load Test & 500-Case Results to Job Summary
+      - name: Publish Baseline Load Test Results to Job Summary
         if: always()
         run: |
           {
@@ -66,12 +68,6 @@ jobs:
             echo ""
             echo '```text'
             cat load-test-results.txt || echo "No load test output recorded."
-            echo '```'
-            echo ""
-            echo "## ✅ 500-Case Suite Verification"
-            echo '```text'
-            cat catalog-500-e2e.txt || true
-            cat catalog-500-backend.txt || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -83,4 +79,5 @@ jobs:
           retention-days: 30
           path: |
             load-test-results.txt
+            Test Results/Unified-500/
             Vulnerability Test Results/test-cases.xlsx

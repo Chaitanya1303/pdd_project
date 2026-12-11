@@ -84,8 +84,10 @@ jobs:
         run: |
           npm --prefix GlowTics/server audit --json > "Vulnerability Test Results/npm-audit.json" || true
 
-      - name: 6-7. Run Non-Destructive Backend Unit & API Security Tests
-        run: node --test tests/security/backend_api.test.mjs
+      - name: 6-7. Run 500 Non-Destructive Backend Unit & API Security Tests
+        run: |
+          node --test tests/security/backend_api.test.mjs
+          node --test tests/suites/backend_500.test.mjs
 
       - name: Verify 500 Live E2E & 500 Backend Test Case Catalogs
         run: |
