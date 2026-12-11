@@ -1,0 +1,68 @@
+name: Baseline Load Test (100 VUs / 60s)
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  baseline-load-test:
+    name: Baseline Load Test (100 Virtual Users, 60s)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: GlowTics/server/package-lock.json
+
+      - name: Install Server Dependencies
+        working-directory: GlowTics/server
+        run: npm ci
+
+      - name: Start Glowtics Server & Run 100-VU 60s Baseline Load Test
+        env:
+          PORT: '3100'
+          GEMINI_API_KEY: 'ci-baseline-load-test-key'
+          JWT_SECRET: 'ci-baseline-load-test-secret'
+        run: |
+          set -o pipefail
+          node GlowTics/server/server.js > server.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+
+          for i in $(seq 1 30); do
+            if curl -sf http://127.0.0.1:3100/health >/dev/null; then
+              echo "Server is ready"
+              break
+            fi
+            sleep 0.5
+          done
+
+          curl -sf http://127.0.0.1:3100/health >/dev/null
+          node tests/load_test.mjs --url http://127.0.0.1:3100/health --vus 100 --duration 60 | tee load-test-results.txt
+
+      - name: Publish Baseline Load Test Results to Job Summary
+        if: always()
+        run: |
+          {
+            echo "## ⚡ Baseline Load Test Results (100 Virtual Users, 60s)"
+            echo ""
+            echo '```text'
+            cat load-test-results.txt || echo "No load test output recorded."
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Load Test Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Baseline-Load-Test-Report
+          path: load-test-results.txt
