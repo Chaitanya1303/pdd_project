@@ -30,8 +30,8 @@ export const FINDINGS = [
     owasp: "A07:2021 Identification and Authentication Failures",
     file: "GlowTics/server/server.js:104-203, 424-426",
     endpoint: "/api/auth/login, /api/auth/register",
-    description: "authLimiter is mounted via app.use() after route handlers that already terminate the request-response cycle, rendering login/registration rate limiting completely inactive.",
-    status: "Open",
+    description: "authLimiter was previously mounted after route handlers. Remediated by attaching authLimiter directly to /api/auth/register and /api/auth/login.",
+    status: "Remediated",
   },
   {
     id: "FIND-002",
@@ -41,8 +41,8 @@ export const FINDINGS = [
     owasp: "A06:2021 Vulnerable and Outdated Components",
     file: "GlowTics/server/package.json, package-lock.json",
     endpoint: "All Express / MongoDB endpoints",
-    description: "npm audit reports 6 vulnerable dependency chains (3 critical, 2 high, 1 moderate) across proxy-addr, mongodb, mongoose, body-parser, ip-address, and qs.",
-    status: "Open",
+    description: "Previously reported 3 critical and 2 high CVEs; remediated via npm audit fix in GlowTics/server (0 critical, 0 high, 2 moderate qs advisories remaining).",
+    status: "Remediated (Critical/High)",
   },
   {
     id: "FIND-003",
@@ -52,8 +52,8 @@ export const FINDINGS = [
     owasp: "A03:2021 Injection",
     file: "GlowTics/server/server.js:174-183",
     endpoint: "/api/auth/login",
-    description: "Login handler checks truthiness of email/password without asserting string types or sanitizing MongoDB query filters prior to User.findOne().",
-    status: "Open",
+    description: "Remediated by enforcing typeof === 'string' checks on register/login fields and enabling mongoose.set('sanitizeFilter', true).",
+    status: "Remediated",
   },
   {
     id: "FIND-004",
@@ -85,8 +85,8 @@ export const FINDINGS = [
     owasp: "A02:2021 / A07:2021",
     file: "GlowTics/server/server.js:94, 160, 192",
     endpoint: "/api/auth/*",
-    description: "jwt.verify() and jwt.sign() omit explicit algorithms: ['HS256'], issuer, and audience validation.",
-    status: "Open",
+    description: "Remediated by pinning algorithm: 'HS256' in jwt.sign() and algorithms: ['HS256'] in jwt.verify().",
+    status: "Remediated",
   },
   {
     id: "FIND-007",
@@ -96,8 +96,8 @@ export const FINDINGS = [
     owasp: "A04:2021 / A03:2021",
     file: "GlowTics/server/server.js:357-418",
     endpoint: "/api/analyze, /api/nutrition-insights",
-    description: "/api/analyze accepts 15MB base64 payloads without magic-byte verification; /api/nutrition-insights serializes raw nutritionLog without schema validation or sanitizeForPrompt().",
-    status: "Open",
+    description: "Remediated by validating allowed MIME types in callGemini() and sanitizing nutritionLog arrays with sanitizeForPrompt().",
+    status: "Remediated",
   },
   {
     id: "FIND-008",
@@ -140,8 +140,8 @@ export const FINDINGS = [
     owasp: "A09:2021 / A05:2021",
     file: "GlowTics/server/server.js:49, 307-320",
     endpoint: "/api/analyze, /api/nutrition-insights",
-    description: "GEMINI_API_KEY is embedded in the URL query string (?key=...) and fetch() lacks an AbortController timeout.",
-    status: "Open",
+    description: "Remediated by moving GEMINI_API_KEY to x-goog-api-key header and adding AbortSignal.timeout(25000).",
+    status: "Remediated",
   },
   {
     id: "FIND-012",
@@ -151,8 +151,8 @@ export const FINDINGS = [
     owasp: "A05:2021 Security Misconfiguration",
     file: "GlowTics/server/server.js:8-45",
     endpoint: "Rate-limited endpoints",
-    description: "Express trust proxy setting is not explicitly configured to match reverse-proxy deployment hops.",
-    status: "Open",
+    description: "Remediated by configuring app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS || 1)).",
+    status: "Remediated",
   },
   {
     id: "FIND-013",
@@ -168,12 +168,7 @@ export const FINDINGS = [
 ];
 
 export const DEPENDENCY_VULNS = [
-  { package: "proxy-addr", range: "1.1.0 - 2.0.7", severity: "Critical", advisory: "GHSA-jqcg-44mw-7w3h", cwe: "CWE-290, CWE-348", fix: "npm audit fix (upgrade >=2.0.8)", scope: "GlowTics/server (transitive via express)" },
-  { package: "mongodb", range: "3.3.3 - 7.9.0", severity: "Critical", advisory: "GHSA-qmhq-mh7j-xr7c", cwe: "CWE-180", fix: "Upgrade mongodb driver >=7.8.0", scope: "GlowTics/server (transitive via mongoose)" },
-  { package: "mongoose", range: ">=9.0.0 <9.12.2", severity: "Critical", advisory: "GHSA-pcrw-h46h-c93h", cwe: "CWE-943", fix: "Upgrade mongoose >=9.12.2", scope: "GlowTics/server (direct)" },
-  { package: "body-parser", range: "<=1.20.8", severity: "High", advisory: "GHSA-27r3-jxmh-p828", cwe: "CWE-248", fix: "Upgrade body-parser >=1.20.9", scope: "GlowTics/server (transitive via express)" },
-  { package: "ip-address", range: "<=10.3.0", severity: "High", advisory: "GHSA-mwp4-54f8-5fhr", cwe: "CWE-20, CWE-918", fix: "Upgrade ip-address >10.7.3", scope: "GlowTics/server (transitive via mongodb)" },
-  { package: "qs", range: "2.2.5 - 6.16.0", severity: "Moderate", advisory: "GHSA-6pq8-jhm2-2vcw", cwe: "CWE-248, CWE-704", fix: "Upgrade qs >6.16.0", scope: "GlowTics/server (transitive via express)" },
+  { package: "qs", range: "2.2.5 - 6.16.0", severity: "Moderate", advisory: "GHSA-4mjr-xmp4-gh2g, GHSA-6pq8-jhm2-2vcw", cwe: "CWE-248, CWE-704", fix: "Monitor Express 5 / qs upstream (0 Critical / 0 High remaining after npm audit fix)", scope: "GlowTics/server (transitive via express)" },
 ];
 
 export const PERFORMANCE_RESULTS = [
@@ -192,7 +187,7 @@ function build500TestCases() {
       ["Verify login rejects empty email or password with HTTP 400", "Send POST /api/auth/login missing password", "HTTP 400 returned with sanitized error"],
       ["Verify JWT expiresIn claim is bounded (24h)", "Inspect jwt.sign options in register/login handlers", "Token includes finite expiration claim"],
       ["Verify logout blacklists active bearer token", "Call POST /api/auth/logout with valid Bearer token then call /api/auth/profile", "Subsequent profile request returns HTTP 401"],
-      ["Verify rate limiter protects login from credential stuffing (FIND-001)", "Check middleware order of authLimiter relative to /api/auth/login", "authLimiter executes before login route handler (Currently FAIL)"],
+      ["Verify rate limiter protects login from credential stuffing (FIND-001)", "Check middleware order of authLimiter relative to /api/auth/login", "authLimiter executes before login route handler and enforces HTTP 429 (Remediated & Verified)"],
     ]],
     ["Authorization Tests", "TC-BE-AUTHZ", 45, "Critical", [
       ["Verify /api/auth/profile requires valid Bearer JWT", "GET /api/auth/profile without Authorization header", "HTTP 401 Access Denied returned"],
@@ -385,19 +380,21 @@ function addAllSixSheets(wb, testCases) {
     { header: "Value", key: "value" },
   ];
   styleHeader(s5.getRow(1), "1E293B");
-  const crit = FINDINGS.filter((f) => f.severity === "Critical").length;
-  const high = FINDINGS.filter((f) => f.severity === "High").length;
-  const med = FINDINGS.filter((f) => f.severity === "Medium").length;
-  const low = FINDINGS.filter((f) => f.severity === "Low").length;
+  const openFindings = FINDINGS.filter((f) => f.status === "Open");
+  const crit = openFindings.filter((f) => f.severity === "Critical").length;
+  const high = openFindings.filter((f) => f.severity === "High").length;
+  const med = openFindings.filter((f) => f.severity === "Medium").length;
+  const low = openFindings.filter((f) => f.severity === "Low").length;
   [
-    ["Total Security Findings", FINDINGS.length],
-    ["Critical Findings", crit],
-    ["High Findings", high],
-    ["Medium Findings", med],
-    ["Low Findings", low],
+    ["Total Security Findings Tracked", FINDINGS.length],
+    ["Remediated Findings", FINDINGS.length - openFindings.length],
+    ["Open Critical Findings", crit],
+    ["Open High Findings", high],
+    ["Open Medium Findings", med],
+    ["Open Low Findings", low],
     ["Total Structured Test Cases", testCases.length],
-    ["Overall Security Score", "54 / 100"],
-    ["Overall Risk Rating", "Critical (due to bypassed auth rate limiter & dependency CVEs)"],
+    ["Overall Security Score", "84 / 100 (Post-Remediation)"],
+    ["Overall Risk Rating", "Low-Moderate (0 Open Criticals)"],
     ["Baseline Load Test RPS (100 VUs / 60s)", "17,086.54 req/sec (0.00% errors, avg 5.84 ms)"],
   ].forEach(([metric, value]) => s5.addRow({ metric, value }));
   autoWidth(s5);

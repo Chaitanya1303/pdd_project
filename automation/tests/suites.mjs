@@ -471,7 +471,7 @@ export const TEST_HANDLERS = {
     const modal = await analyze.findVisible(analyze.locators.diagnosticModal);
     assert.equal(await modal.isDisplayed(), true);
     // Close diagnostic modal
-    const closeBtn = await ctx.driver.findElement(By.xpath("//div[contains(@class,'gw-modal')]//button[1]"));
+    const closeBtn = await ctx.driver.findElement(By.xpath("//div[contains(@class,'gw-modal')]//button[contains(., 'Confirm & Save Answers')]"));
     await ctx.driver.executeScript("arguments[0].click();", closeBtn);
   },
 
@@ -483,7 +483,7 @@ export const TEST_HANDLERS = {
     await analyze.uploadFile(fixtures.hairPng);
     const modal = await analyze.findVisible(analyze.locators.diagnosticModal);
     assert.equal(await modal.isDisplayed(), true);
-    const closeBtn = await ctx.driver.findElement(By.xpath("//div[contains(@class,'gw-modal')]//button[1]"));
+    const closeBtn = await ctx.driver.findElement(By.xpath("//div[contains(@class,'gw-modal')]//button[contains(., 'Confirm & Save Answers')]"));
     await ctx.driver.executeScript("arguments[0].click();", closeBtn);
   },
 

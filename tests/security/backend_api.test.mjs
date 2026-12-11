@@ -115,10 +115,28 @@ test("Unknown route returns 404 without stack trace leakage", async () => {
   assert.equal(text.includes("node_modules"), false);
 });
 
-test("Static SAST check: server.js mounts authLimiter after auth routes (known FIND-001 evidence)", () => {
+test("SAST & DAST check: authLimiter is mounted on auth routes and enforces HTTP 429", async () => {
   const src = fs.readFileSync(SERVER_PATH, "utf8");
-  const registerIdx = src.indexOf('app.post("/api/auth/register"');
-  const limiterIdx = src.indexOf('app.use("/api/auth/register", authLimiter)');
-  assert.ok(registerIdx !== -1 && limiterIdx !== -1);
-  assert.ok(limiterIdx > registerIdx, "Confirms FIND-001: authLimiter is currently mounted after route registration");
+  assert.ok(src.includes('app.post("/api/auth/register", authLimiter,'));
+  assert.ok(src.includes('app.post("/api/auth/login", authLimiter,'));
+
+  let lastStatus = 0;
+  for (let i = 0; i < 16; i += 1) {
+    const res = await fetch(`${BASE}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: "rate@example.com" }),
+    });
+    lastStatus = res.status;
+  }
+  assert.equal(lastStatus, 429, "16th auth request must be throttled with HTTP 429");
+});
+
+test("POST /api/auth/login rejects non-string types with HTTP 400", async () => {
+  const res = await fetch(`${BASE}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: { $ne: "" }, password: ["array"] }),
+  });
+  assert.ok(res.status === 400 || res.status === 429);
 });

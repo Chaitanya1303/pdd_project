@@ -9,6 +9,8 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
+app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS || 1));
+
 if (!GEMINI_API_KEY) {
   console.error("FATAL ERROR: GEMINI_API_KEY is not defined in the environment.");
   process.exit(1);
@@ -46,9 +48,10 @@ const aiLimiter = rateLimit({
 // 5. Large body parser scoped only for authenticated AI image upload route
 const largeBodyParser = bodyParser.json({ limit: "15mb" });
 
-const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key=${GEMINI_API_KEY}`;
+const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent";
 
 const mongoose = require("mongoose");
+mongoose.set("sanitizeFilter", true);
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
@@ -91,7 +94,7 @@ function verifyToken(req, res, next) {
   }
 
   try {
-    const verified = jwt.verify(token, JWT_SECRET);
+    const verified = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] });
     req.user = verified;
     next();
   } catch (err) {
@@ -101,9 +104,9 @@ function verifyToken(req, res, next) {
 
 // ─── AUTHENTICATION API ENDPOINTS ───────────────────────────────────────────
 
-app.post("/api/auth/register", async (req, res) => {
+app.post("/api/auth/register", authLimiter, async (req, res) => {
   const { name, email, password } = req.body;
-  if (!name || !email || !password) {
+  if (typeof name !== "string" || typeof email !== "string" || typeof password !== "string" || !name || !email || !password) {
     return res.status(400).json({ error: "Name, email, and password are required." });
   }
 
@@ -157,7 +160,7 @@ app.post("/api/auth/register", async (req, res) => {
 
     await newUser.save();
 
-    const token = jwt.sign({ id: newUser._id, email: newUser.email }, JWT_SECRET, { expiresIn: "24h" });
+    const token = jwt.sign({ id: newUser._id, email: newUser.email }, JWT_SECRET, { algorithm: "HS256", expiresIn: "24h" });
 
     res.status(201).json({
       token,
@@ -171,9 +174,9 @@ app.post("/api/auth/register", async (req, res) => {
   }
 });
 
-app.post("/api/auth/login", async (req, res) => {
+app.post("/api/auth/login", authLimiter, async (req, res) => {
   const { email, password } = req.body;
-  if (!email || !password) {
+  if (typeof email !== "string" || typeof password !== "string" || !email || !password) {
     return res.status(400).json({ error: "Email and password are required." });
   }
 
@@ -189,7 +192,7 @@ app.post("/api/auth/login", async (req, res) => {
       return res.status(400).json({ error: "Invalid email or password." });
     }
 
-    const token = jwt.sign({ id: user._id, email: user.email }, JWT_SECRET, { expiresIn: "24h" });
+    const token = jwt.sign({ id: user._id, email: user.email }, JWT_SECRET, { algorithm: "HS256", expiresIn: "24h" });
 
     res.json({
       token,
@@ -290,13 +293,21 @@ const NUTRITION_SYSTEM = "You are Glowtics nutrition AI. Analyze the user's meal
 async function callGemini(systemPrompt, userText, images = []) {
   const parts = [{ text: userText }];
 
+  const ALLOWED_MIME_TYPES = new Set([
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+    "application/pdf",
+  ]);
+
   for (const img of images) {
-    if (img && img.startsWith("data:")) {
+    if (typeof img === "string" && img.startsWith("data:")) {
       const match = img.match(/^data:([^;]+);base64,(.+)$/);
-      if (match) {
+      if (match && ALLOWED_MIME_TYPES.has(match[1].toLowerCase())) {
         parts.push({
           inlineData: {
-            mimeType: match[1],
+            mimeType: match[1].toLowerCase(),
             data: match[2],
           },
         });
@@ -306,7 +317,11 @@ async function callGemini(systemPrompt, userText, images = []) {
 
   const res = await fetch(GEMINI_URL, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": GEMINI_API_KEY,
+    },
+    signal: AbortSignal.timeout(25000),
     body: JSON.stringify({
       contents: [{ parts }],
       systemInstruction: {
@@ -406,9 +421,18 @@ app.post("/api/analyze", verifyToken, aiLimiter, largeBodyParser, async (req, re
 
 app.post("/api/nutrition-insights", verifyToken, aiLimiter, async (req, res) => {
   const { nutritionLog } = req.body;
+  if (!nutritionLog || typeof nutritionLog !== "object" || Array.isArray(nutritionLog)) {
+    return res.status(400).json({ error: "Valid nutritionLog object is required." });
+  }
 
   try {
-    const userText = `Meal log: ${JSON.stringify(nutritionLog)}`;
+    const sanitizedLog = Object.fromEntries(
+      ["breakfast", "lunch", "dinner", "snacks"].map((k) => [
+        k,
+        Array.isArray(nutritionLog[k]) ? nutritionLog[k].slice(0, 30).map(sanitizeForPrompt) : [],
+      ]),
+    );
+    const userText = `Meal log: ${JSON.stringify(sanitizedLog)}`;
     const jsonResult = await callGemini(NUTRITION_SYSTEM, userText);
     res.json(jsonResult);
   } catch (error) {
@@ -420,10 +444,6 @@ app.post("/api/nutrition-insights", verifyToken, aiLimiter, async (req, res) => 
 app.get("/health", (req, res) => {
   res.json({ status: "ok", message: "Glowtics AI Backend is running." });
 });
-
-// Apply auth rate limiter to auth endpoints
-app.use("/api/auth/register", authLimiter);
-app.use("/api/auth/login", authLimiter);
 
 // Bind to 127.0.0.1 by default (local only). In production, use a reverse proxy.
 const HOST = process.env.HOST || "127.0.0.1";

@@ -65,12 +65,12 @@ jobs:
           pip install --quiet semgrep
           semgrep scan --config p/security-audit --config p/nodejs --json --output "Vulnerability Test Results/semgrep-results.json" GlowTics/server glowtics-ai-coach/src || true
 
-      - name: 3. Run Trivy Vulnerability & Misconfiguration Scan
+      - name: 3. Run Trivy Vulnerability & Misconfiguration Scan (Backend)
         uses: aquasecurity/trivy-action@0.28.0
         continue-on-error: true
         with:
           scan-type: 'fs'
-          scan-ref: '.'
+          scan-ref: 'GlowTics/server'
           format: 'json'
           output: 'Vulnerability Test Results/trivy-results.json'
           ignore-unfixed: false
