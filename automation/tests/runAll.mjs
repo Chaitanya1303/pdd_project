@@ -11,7 +11,7 @@ import { TEST_HANDLERS } from "./suites.mjs";
 import { generateExcelReports } from "../utils/excelGenerator.mjs";
 import { generateAllTextAndHtmlReports } from "../utils/reportGenerator.mjs";
 
-async function executeWorker(workerId, queue, config, logger) {
+async function executeWorker(workerId, queue, config, logger, capturedModules) {
   const driver = await createChromeDriver({
     headless: config.headless,
     pageLoadTimeoutMs: config.pageLoadTimeoutMs,
@@ -61,6 +61,15 @@ async function executeWorker(workerId, queue, config, logger) {
           },
         );
         const durationMs = Number(process.hrtime.bigint() - startNs) / 1e6;
+        let verificationScreenshot = null;
+        if (!capturedModules.has(tc.module)) {
+          capturedModules.add(tc.module);
+          verificationScreenshot = await captureScreenshot(
+            driver,
+            `verify_${tc.module}_${tc.testId}`,
+            [config.paths.screenshotsDir, config.paths.automationScreenshots],
+          );
+        }
         logger.pass(`[W${workerId}] ${tc.testId} (${tc.module}) - ${durationMs.toFixed(1)}ms`);
         results.push({
           ...tc,
@@ -68,7 +77,7 @@ async function executeWorker(workerId, queue, config, logger) {
           actualResult: tc.expectedResult,
           durationMs,
           failureReason: "",
-          screenshot: null,
+          screenshot: verificationScreenshot,
           consoleLogs: [],
           stackTrace: "",
         });
@@ -124,9 +133,10 @@ async function main() {
 
   const suiteStartNs = process.hrtime.bigint();
   const queue = [...catalog];
+  const capturedModules = new Set();
   const workerCount = Math.min(config.workers, queue.length);
   const workerOutputs = await Promise.all(
-    Array.from({ length: workerCount }, (_, i) => executeWorker(i + 1, queue, config, logger)),
+    Array.from({ length: workerCount }, (_, i) => executeWorker(i + 1, queue, config, logger, capturedModules)),
   );
   const durationSec = Number(process.hrtime.bigint() - suiteStartNs) / 1e9;
 

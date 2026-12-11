@@ -11,7 +11,10 @@ export class ExecutionLogger {
     for (const dir of this.logDirs) {
       fs.mkdirSync(dir, { recursive: true });
     }
-    this.logFiles = this.logDirs.map((dir) => path.join(dir, "execution.log"));
+    this.logFiles = this.logDirs.flatMap((dir) => [
+      path.join(dir, "automation.log"),
+      path.join(dir, "execution.log"),
+    ]);
   }
 
   /**

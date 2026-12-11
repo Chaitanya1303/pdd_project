@@ -177,6 +177,7 @@ function buildDashboardHtml(reportData, history) {
 export function buildMarkdownSummary(reportData) {
   const { summary, results } = reportData;
   const failed = results.filter((r) => r.status === "FAILED");
+  const utcStamp = summary.timestamp.replace("T", " ").replace(/\.\d+Z$/, " UTC");
 
   const moduleEntries = MODULE_ORDER.map((mod) => ({
     module: mod,
@@ -195,42 +196,33 @@ export function buildMarkdownSummary(reportData) {
   const lines = [
     "# Live GitHub Pages E2E Execution Summary",
     "",
-    "**Deployment URL:**",
-    summary.baseUrl,
-    "",
-    "**Execution Date:**",
-    summary.timestamp,
-    "",
-    `**Build Status:** ${summary.buildStatus}`,
-    `**Deployment Status:** ${summary.deploymentStatus}`,
-    "",
-    `**Total Test Cases:** ${summary.total}`,
-    `**Executed:** ${summary.executed}`,
-    `**Passed:** ${summary.passed}`,
-    `**Failed:** ${summary.failed}`,
-    `**Skipped:** ${summary.skipped + summary.blocked}`,
-    "",
-    `**Pass Percentage:** ${summary.passPercentage.toFixed(2)}%`,
-    `**Execution Duration:** ${summary.durationSec.toFixed(2)}s`,
+    `Deployment URL: [${summary.baseUrl}](${summary.baseUrl})`,
+    `Execution Date: ${utcStamp}`,
+    `Build Status: **${summary.buildStatus}**`,
+    `Deployment Status: **${summary.deploymentStatus}**`,
+    `Total Test Cases: **${summary.total}**`,
+    `Executed: **${summary.executed}** | Passed: **${summary.passed}** | Failed: **${summary.failed}** | Skipped: **${summary.skipped + summary.blocked}**`,
+    `Pass Percentage: **${summary.passPercentage.toFixed(2)}%**`,
+    `Execution Duration: **${summary.durationSec.toFixed(2)} seconds**`,
     "",
     "### Top Failed Modules",
     ...(topFailedModules.length === 0
-      ? ["- None (0 failures)"]
-      : topFailedModules.map((m) => `- ${m.module}: ${m.failed} failed (${m.passRate.toFixed(2)}% pass)`)),
+      ? ["None (0 module failures)"]
+      : topFailedModules.map((m) => `- **${m.module}:** ${m.failed} failed (${m.passRate.toFixed(1)}% Pass)`)),
     "",
     "### Failed Tests",
     ...(failed.length === 0
-      ? ["- None"]
+      ? ["No failed tests detected."]
       : failed.slice(0, 25).map((f) => `- **${f.testId}** — ${f.name}: ${f.failureReason}`)),
     "",
     "### Top Passing Modules",
-    ...topPassingModules.map((m) => `- **${m.module}**: ${m.passRate.toFixed(2)}% (${m.passed}/${m.total})`),
+    ...topPassingModules.map((m) => `- **${m.module}:** ${m.passRate.toFixed(1)}% Pass (${m.passed}/${m.total})`),
     "",
     "### Artifacts Generated",
     "- ✓ Excel Reports (`Automation_Test_Report.xlsx`, `Failed_Test_Cases.xlsx`, `Passed_Test_Cases.xlsx`, `Summary_Report.xlsx`)",
     "- ✓ HTML Reports (`execution-report.html`, `dashboard.html`)",
-    "- ✓ Screenshots (`Screenshots/`)",
-    "- ✓ Logs (`Logs/`)",
+    "- ✓ Screenshots (Captured upon verification and assertion points)",
+    "- ✓ Logs (Rotating execution logs in `automation.log`)",
     "- ✓ JSON Results (`execution-results.json`)",
   ];
 
