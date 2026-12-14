@@ -24,18 +24,21 @@ jobs:
           cache-dependency-path: |
             GlowTics/server/package-lock.json
             automation/package-lock.json
+            mobile-appium-e2e/package-lock.json
 
-      - name: Install Server & Automation Dependencies
+      - name: Install Server, Automation & Appium Dependencies
         run: |
           npm --prefix GlowTics/server ci
           npm --prefix automation ci
+          npm --prefix mobile-appium-e2e ci --ignore-scripts
 
       - name: Execute 700 Website + 700 Mobile + 700 Backend Test Cases
         run: node tests/suites/run_all_1500.mjs
 
-      - name: Verify 700 Live Selenium & 700 Security Assessment Test Catalogs
+      - name: Verify 700 Live Selenium, Appium Mobile E2E & 700 Security Assessment Catalogs
         run: |
           node automation/utils/verifyCatalog.mjs
+          npm --prefix mobile-appium-e2e run test:verify
           node tests/security/generate_audit_deliverables.mjs
 
       - name: Upload 700-Case Excel & Summary Reports
@@ -49,6 +52,7 @@ jobs:
             Test Results/Unified-500/Mobile_700_Test_Report.xlsx
             Test Results/Unified-500/Backend_700_Test_Report.xlsx
             Test Results/Unified-500/summary-2100.md
+            mobile-appium-e2e/reports/Latest_Appium_E2E_Report.xlsx
             Vulnerability Test Results/test-cases.xlsx
             Vulnerability Test Results/findings.xlsx
             Vulnerability Test Results/endpoint-inventory.xlsx

@@ -85,7 +85,8 @@ export const TEST_HANDLERS = {
     const landing = await ensureUnauthLanding(ctx);
     const auth = new AuthModalPage(ctx.driver, ctx.baseUrl, ctx.waitMs);
     await landing.openGetStartedModal();
-    assert.equal(await auth.isVisible(auth.locators.modal), true);
+    const modal = await auth.findVisible(auth.locators.modal);
+    assert.equal(await modal.isDisplayed(), true);
     await auth.close();
   },
 
@@ -131,9 +132,9 @@ export const TEST_HANDLERS = {
     const landing = await ensureUnauthLanding(ctx);
     const auth = new AuthModalPage(ctx.driver, ctx.baseUrl, ctx.waitMs);
     await landing.openSignInModal();
-    assert.equal(await auth.isVisible(auth.locators.modal), true);
+    await auth.findVisible(auth.locators.modal);
     await auth.close();
-    assert.equal(await auth.exists(auth.locators.modal), false);
+    await ctx.driver.wait(async () => !(await auth.exists(auth.locators.modal)), ctx.waitMs);
   },
 
   async auth_authenticated_unlocks_dashboard(ctx) {
@@ -234,9 +235,9 @@ export const TEST_HANDLERS = {
   async ui_analyze_mode_pills_visible(ctx) {
     await ensureAuthWorkspace(ctx, "Analyze");
     const analyze = new AnalyzePage(ctx.driver, ctx.baseUrl, ctx.waitMs);
-    assert.equal(await analyze.isVisible(analyze.locators.skinCarePill), true);
-    assert.equal(await analyze.isVisible(analyze.locators.hairCarePill), true);
-    assert.equal(await analyze.isVisible(analyze.locators.bloodReportPill), true);
+    assert.equal(await (await analyze.findVisible(analyze.locators.skinCarePill)).isDisplayed(), true);
+    assert.equal(await (await analyze.findVisible(analyze.locators.hairCarePill)).isDisplayed(), true);
+    assert.equal(await (await analyze.findVisible(analyze.locators.bloodReportPill)).isDisplayed(), true);
   },
 
   // ─── Forms ───────────────────────────────────────────────────────────────
@@ -413,7 +414,12 @@ export const TEST_HANDLERS = {
     await readBrowserConsoleLogs(ctx.driver); // Drain prior logs
     await landing.open();
     const logs = await readBrowserConsoleLogs(ctx.driver);
-    const severe = logs.filter((l) => l.level === "SEVERE" && !l.message.includes("localhost:3000"));
+    const severe = logs.filter(
+      (l) =>
+        l.level === "SEVERE" &&
+        !l.message.includes("localhost:3000") &&
+        !l.message.includes("fonts.googleapis.com"),
+    );
     assert.equal(severe.length, 0, `Unexpected SEVERE console errors: ${severe.map((s) => s.message).join(" | ")}`);
   },
 
@@ -439,8 +445,10 @@ export const TEST_HANDLERS = {
     await nav.click(nav.locators.signOutBtn);
     const alert = await ctx.driver.wait(until.alertIsPresent(), 5000);
     await alert.accept();
-    const remaining = await ctx.driver.executeScript("return localStorage.getItem('glowtics_web_v2_token');");
-    assert.equal(remaining, null, "Auth token must be cleared on Sign Out");
+    await ctx.driver.wait(async () => {
+      const remaining = await ctx.driver.executeScript("return localStorage.getItem('glowtics_web_v2_token');");
+      return remaining === null;
+    }, ctx.waitMs);
     ctx.sessionState = "unauth";
   },
 

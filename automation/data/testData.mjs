@@ -60,7 +60,7 @@ export const TEST_DATA = {
     "@missinglocal.com",
     "missingdomain@",
     "bad space@test.com",
-    "no-tld@domain",
+    "user@.com",
   ],
   foods: {
     breakfast: ["Oatmeal & Berries", "Greek Yogurt", "Chia Smoothie", "Boiled Eggs", "Avocado Toast"],

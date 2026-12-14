@@ -55,8 +55,8 @@ const emptyData = {
 // ─── Global Styles ────────────────────────────────────────────────────────────
 const globalStyles = `
   *, *::before, *::after { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; background: ${C.bg}; color: ${C.body}; }
+  html { scroll-behavior: smooth; overflow-x: hidden; }
+  body { margin: 0; background: ${C.bg}; color: ${C.body}; overflow-x: hidden; }
   .gw-root, .gw-root * {
     font-family: 'Inter', system-ui, sans-serif;
     -webkit-font-smoothing: antialiased;
@@ -436,8 +436,10 @@ function AppProvider({ children }) {
     if (!isMounted) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-      localStorage.setItem(STORAGE_KEY + "_token", JSON.stringify(authToken));
-      localStorage.setItem(STORAGE_KEY + "_profile", JSON.stringify(userProfile));
+      if (authToken) localStorage.setItem(STORAGE_KEY + "_token", JSON.stringify(authToken));
+      else localStorage.removeItem(STORAGE_KEY + "_token");
+      if (userProfile) localStorage.setItem(STORAGE_KEY + "_profile", JSON.stringify(userProfile));
+      else localStorage.removeItem(STORAGE_KEY + "_profile");
       localStorage.setItem(STORAGE_KEY + "_onboarded", JSON.stringify(isOnboarded));
     } catch (e) { console.error(e); }
   }, [data, authToken, userProfile, isOnboarded, isMounted]);
@@ -1746,6 +1748,12 @@ function AnalyzeTab() {
               })}
             </div>
           </div>
+
+          {err && (
+            <div style={{ fontSize: 13, color: C.coral, background: C.coralTint, border: "1px solid rgba(217,95,95,0.25)", padding: "10px 14px", borderRadius: 10, fontWeight: 500 }}>
+              {err}
+            </div>
+          )}
 
           <button onClick={analyze} disabled={!ready} className="gw-tap"
             style={{ 
