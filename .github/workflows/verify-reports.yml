@@ -1,4 +1,4 @@
-name: Glowtics Unified 500-Case Test Verification
+name: Glowtics Unified 700-Case Test Verification
 
 on:
   push:
@@ -9,7 +9,7 @@ on:
 
 jobs:
   verify:
-    name: Verify & Execute 500 Test Cases Per Suite (Web, Mobile, Backend)
+    name: Verify & Execute 700 Test Cases Per Suite (Web, Mobile, Backend)
     runs-on: ubuntu-latest
 
     steps:
@@ -30,25 +30,25 @@ jobs:
           npm --prefix GlowTics/server ci
           npm --prefix automation ci
 
-      - name: Execute 500 Website + 500 Mobile + 500 Backend Test Cases
+      - name: Execute 700 Website + 700 Mobile + 700 Backend Test Cases
         run: node tests/suites/run_all_1500.mjs
 
-      - name: Verify 500 Live Selenium & 500 Security Assessment Test Catalogs
+      - name: Verify 700 Live Selenium & 700 Security Assessment Test Catalogs
         run: |
           node automation/utils/verifyCatalog.mjs
           node tests/security/generate_audit_deliverables.mjs
 
-      - name: Upload 500-Case Excel & Summary Reports
+      - name: Upload 700-Case Excel & Summary Reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: Unified-500-Each-Test-Reports-${{ github.run_number }}
+          name: Unified-700-Each-Test-Reports-${{ github.run_number }}
           retention-days: 30
           path: |
-            Test Results/Unified-500/Website_500_Test_Report.xlsx
-            Test Results/Unified-500/Mobile_500_Test_Report.xlsx
-            Test Results/Unified-500/Backend_500_Test_Report.xlsx
-            Test Results/Unified-500/summary-1500.md
+            Test Results/Unified-500/Website_700_Test_Report.xlsx
+            Test Results/Unified-500/Mobile_700_Test_Report.xlsx
+            Test Results/Unified-500/Backend_700_Test_Report.xlsx
+            Test Results/Unified-500/summary-2100.md
             Vulnerability Test Results/test-cases.xlsx
             Vulnerability Test Results/findings.xlsx
             Vulnerability Test Results/endpoint-inventory.xlsx

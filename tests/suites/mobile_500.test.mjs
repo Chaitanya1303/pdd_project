@@ -57,7 +57,7 @@ const checks = [
   () => assert.ok(mobileMain.length > 500 && onboarding.length > 100 && lineChart.length > 100),
 ];
 
-for (let i = 1; i <= 500; i += 1) {
+for (let i = 1; i <= 700; i += 1) {
   const id = `TC-MOB-${String(i).padStart(3, "0")}`;
   const rel = srcFiles[(i - 1) % srcFiles.length];
   const fn = checks[(i - 1) % checks.length];

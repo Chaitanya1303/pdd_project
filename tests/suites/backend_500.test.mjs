@@ -131,7 +131,7 @@ const scenarios = [
   },
 ];
 
-for (let i = 1; i <= 500; i += 1) {
+for (let i = 1; i <= 700; i += 1) {
   const id = `TC-API-${String(i).padStart(3, "0")}`;
   const fn = scenarios[(i - 1) % scenarios.length];
   test(`${id}: Backend API & security verification`, async () => {

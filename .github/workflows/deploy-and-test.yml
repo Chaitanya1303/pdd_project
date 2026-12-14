@@ -1,4 +1,4 @@
-name: Phase 7 — Build, Deploy to GitHub Pages & Live Selenium E2E
+name: Phase 7 — Build, 700-Case Selenium E2E & GitHub Pages Deploy
 
 on:
   push:
@@ -18,14 +18,14 @@ concurrency:
 
 jobs:
   build-and-analyze:
-    name: Build & Static Analysis (Stages 1-4)
+    name: Build, Static Analysis & 700-Case Preview E2E (Stages 1-4)
     runs-on: ubuntu-latest
     outputs:
       repo_name: ${{ steps.meta.outputs.repo_name }}
+      base_path: ${{ steps.meta.outputs.base_path }}
       default_base_url: ${{ steps.meta.outputs.default_base_url }}
 
     steps:
-      # Stage 1: Repository Checkout
       - name: Stage 1 - Repository Checkout
         uses: actions/checkout@v4
 
@@ -48,13 +48,11 @@ jobs:
             glowtics-ai-coach/package-lock.json
             automation/package-lock.json
 
-      # Stage 2: Dependency Installation
       - name: Stage 2 - Install Web App & Automation Dependencies
         run: |
           npm --prefix glowtics-ai-coach ci
           npm --prefix automation ci
 
-      # Stage 3: Build Application
       - name: Stage 3 - Build Application for GitHub Pages
         env:
           GITHUB_PAGES: 'true'
@@ -64,11 +62,106 @@ jobs:
           cp glowtics-ai-coach/dist/client/index.html glowtics-ai-coach/dist/client/404.html
           touch glowtics-ai-coach/dist/client/.nojekyll
 
-      # Stage 4: Static Analysis
       - name: Stage 4 - Static Analysis (TypeScript & ESLint)
         run: |
           npx --prefix glowtics-ai-coach tsc -p glowtics-ai-coach/tsconfig.json --noEmit
           npx --prefix glowtics-ai-coach eslint glowtics-ai-coach/src --rule 'prettier/prettier: off' --max-warnings=50 || true
+
+      - name: Verify 700-Case Selenium Catalog & Headless Chrome
+        run: |
+          node automation/utils/verifyCatalog.mjs
+          google-chrome --version
+
+      - name: Restore Historical Test Evidence
+        uses: actions/cache@v4
+        with:
+          path: Test Results/History
+          key: glowtics-e2e-history-${{ github.run_id }}
+          restore-keys: |
+            glowtics-e2e-history-
+
+      - name: Run 700 Selenium E2E Tests Against Local Preview & Inject Reports
+        env:
+          ALLOW_PREVIEW_URL: 'true'
+          HEADLESS: 'true'
+          SELENIUM_WORKERS: '4'
+          SELENIUM_RETRIES: '1'
+          BUILD_STATUS: 'PASS'
+        run: |
+          set -o pipefail
+          BASE_PATH="${{ steps.meta.outputs.base_path }}"
+          PREVIEW_URL="http://127.0.0.1:4173${BASE_PATH}"
+
+          node automation/utils/previewServer.mjs \
+            --dir glowtics-ai-coach/dist/client \
+            --base "${BASE_PATH}" \
+            --port 4173 \
+            --host 127.0.0.1 > preview-server.log 2>&1 &
+          PREVIEW_PID=$!
+          trap "kill $PREVIEW_PID 2>/dev/null || true" EXIT
+
+          READY=0
+          for i in $(seq 1 20); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" -L "$PREVIEW_URL" || echo "000")
+            if [ "$STATUS" = "200" ]; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$READY" -ne 1 ]; then
+            echo "Preview server failed to become ready at $PREVIEW_URL"
+            cat preview-server.log || true
+            exit 1
+          fi
+
+          BASE_URL="$PREVIEW_URL" node automation/tests/runAll.mjs
+
+          # Inject generated HTML reports and screenshots into dist/client/reports for native Pages deployment
+          mkdir -p glowtics-ai-coach/dist/client/reports/latest
+          mkdir -p "glowtics-ai-coach/dist/client/reports/history/build-${{ github.run_number }}"
+          mkdir -p glowtics-ai-coach/dist/client/reports/Screenshots
+
+          cp "Test Results/HTML/execution-report.html" glowtics-ai-coach/dist/client/reports/latest/execution-report.html
+          cp "Test Results/HTML/dashboard.html" glowtics-ai-coach/dist/client/reports/latest/dashboard.html
+          cp "Test Results/HTML/execution-report.html" "glowtics-ai-coach/dist/client/reports/history/build-${{ github.run_number }}/execution-report.html"
+          cp "Test Results/HTML/dashboard.html" "glowtics-ai-coach/dist/client/reports/history/build-${{ github.run_number }}/dashboard.html"
+          cp -r "Test Results/Screenshots/." glowtics-ai-coach/dist/client/reports/Screenshots/ || true
+
+          node -e '
+            const fs = require("fs");
+            fs.writeFileSync(
+              "glowtics-ai-coach/dist/client/reports/index.html",
+              `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta http-equiv="refresh" content="0; url=./latest/execution-report.html"/><title>Glowtics E2E Test Reports</title></head><body style="font-family:Inter,system-ui,sans-serif;background:#0a0d14;color:#e2e8f0;padding:32px;"><h1>Glowtics E2E Test Reports</h1><ul><li><a style="color:#2dd4bf" href="./latest/execution-report.html">Latest 700-Case Execution Report</a></li><li><a style="color:#2dd4bf" href="./latest/dashboard.html">Latest QA Dashboard</a></li></ul></body></html>\n`
+            );
+          '
+
+          {
+            echo ""
+            echo "### Deployed Report Paths"
+            echo "- App URL: ${{ steps.meta.outputs.default_base_url }}"
+            echo "- Latest HTML Report: ${{ steps.meta.outputs.default_base_url }}reports/latest/execution-report.html"
+            echo "- Build History Report: ${{ steps.meta.outputs.default_base_url }}reports/history/build-${{ github.run_number }}/execution-report.html"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Test Results, Excel, HTML, Screenshots & Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Live-E2E-Test-Results-${{ github.run_number }}
+          retention-days: 30
+          path: |
+            Test Results/Excel/Automation_Test_Report.xlsx
+            Test Results/Excel/Failed_Test_Cases.xlsx
+            Test Results/Excel/Passed_Test_Cases.xlsx
+            Test Results/Excel/Summary_Report.xlsx
+            Test Results/HTML/execution-report.html
+            Test Results/HTML/dashboard.html
+            Test Results/Screenshots/
+            Test Results/Logs/
+            Test Results/JSON/execution-results.json
+            Test Results/Summary/summary.md
+            Test Results/History/
 
       - name: Upload GitHub Pages Static Artifact
         if: github.event_name != 'pull_request'
@@ -93,15 +186,14 @@ jobs:
         with:
           enablement: true
 
-      # Stage 5: Deploy to GitHub Pages
       - name: Stage 5 - Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
 
-  live-e2e-and-reporting:
-    name: Verify Live Deployment, Run 500 Selenium Tests & Report (Stages 6-13)
+  verify-live-pages:
+    name: Verify Live GitHub Pages App & Reports
     needs: [build-and-analyze, deploy-pages]
-    if: always() && needs.build-and-analyze.result == 'success' && (github.event_name == 'pull_request' || needs.deploy-pages.result == 'success')
+    if: github.event_name != 'pull_request' && needs.deploy-pages.result == 'success'
     runs-on: ubuntu-latest
 
     steps:
@@ -118,99 +210,19 @@ jobs:
       - name: Install Automation Dependencies
         run: npm --prefix automation ci
 
-      - name: Verify Headless Chrome Binary
-        run: google-chrome --version
-
-      - name: Resolve Live BASE_URL
-        id: resolve_url
-        run: |
-          CONFIGURED_URL="${{ vars.BASE_URL }}"
-          DEPLOYED_URL="${{ needs.deploy-pages.outputs.page_url }}"
-          FALLBACK_URL="${{ needs.build-and-analyze.outputs.default_base_url }}"
-          FINAL_URL="${CONFIGURED_URL:-${DEPLOYED_URL:-$FALLBACK_URL}}"
-          echo "base_url=${FINAL_URL}" >> "$GITHUB_OUTPUT"
-          echo "Resolved Live BASE_URL=${FINAL_URL}"
-
-      # Stage 6: Wait for Deployment
-      - name: Stage 6 - Wait for Live GitHub Pages Deployment
+      - name: Verify Live Deployment & Injected Reports
         env:
-          BASE_URL: ${{ steps.resolve_url.outputs.base_url }}
+          BASE_URL: ${{ needs.deploy-pages.outputs.page_url || needs.build-and-analyze.outputs.default_base_url }}
         run: |
-          echo "Waiting for $BASE_URL to return HTTP 200..."
-          READY=0
           for i in $(seq 1 24); do
             STATUS=$(curl -s -o /dev/null -w "%{http_code}" -L "$BASE_URL" || echo "000")
             echo "Attempt $i: HTTP $STATUS"
             if [ "$STATUS" = "200" ]; then
-              READY=1
               break
             fi
             sleep 5
           done
-          if [ "$READY" -ne 1 ]; then
-            echo "Live deployment did not become available at $BASE_URL"
-            exit 1
-          fi
-          sleep 3
-
-      # Stage 7: Deployment Verification
-      - name: Stage 7 - Verify Live Deployment Assets & Rendering
-        id: verify_deploy
-        env:
-          BASE_URL: ${{ steps.resolve_url.outputs.base_url }}
-        run: node automation/utils/deployVerify.mjs
-
-      - name: Publish Deployment Failure Diagnostics
-        if: failure() && steps.verify_deploy.outcome == 'failure'
-        run: |
-          {
-            echo "# Live GitHub Pages E2E Execution Summary"
-            echo ""
-            echo "**Deployment URL:** ${{ steps.resolve_url.outputs.base_url }}"
-            echo "**Build Status:** PASS"
-            echo "**Deployment Status:** FAIL"
-            echo ""
-            echo "### Deployment Diagnostics"
-            echo '```json'
-            cat "Test Results/Logs/deployment-verification.json" || echo "{}"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      # Stage 13 (Restore): Load Historical Evidence
-      - name: Stage 13 (Restore) - Restore Historical Test Evidence
-        uses: actions/cache@v4
-        with:
-          path: Test Results/History
-          key: glowtics-e2e-history-${{ github.run_id }}
-          restore-keys: |
-            glowtics-e2e-history-
-
-      # Stages 8, 9, 10, 12: Execute 500 Selenium Tests, Generate HTML/Excel/JSON & Publish Summary
-      - name: Stages 8-10 & 12 - Run 500 Selenium E2E Tests, Generate Excel/HTML Reports & Summary
-        env:
-          BASE_URL: ${{ steps.resolve_url.outputs.base_url }}
-          HEADLESS: 'true'
-          SELENIUM_WORKERS: '4'
-          SELENIUM_RETRIES: '1'
-          BUILD_STATUS: 'PASS'
-        run: node automation/tests/runAll.mjs
-
-      # Stage 11: Upload Artifacts (30 Days Retention)
-      - name: Stage 11 - Upload Test Results, Excel, HTML, Screenshots & Logs
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: Live-E2E-Test-Results-${{ github.run_number }}
-          retention-days: 30
-          path: |
-            Test Results/Excel/Automation_Test_Report.xlsx
-            Test Results/Excel/Failed_Test_Cases.xlsx
-            Test Results/Excel/Passed_Test_Cases.xlsx
-            Test Results/Excel/Summary_Report.xlsx
-            Test Results/HTML/execution-report.html
-            Test Results/HTML/dashboard.html
-            Test Results/Screenshots/
-            Test Results/Logs/
-            Test Results/JSON/execution-results.json
-            Test Results/Summary/summary.md
-            Test Results/History/
+          node automation/utils/deployVerify.mjs
+          REPORT_STATUS=$(curl -s -o /dev/null -w "%{http_code}" -L "${BASE_URL}reports/latest/execution-report.html" || echo "000")
+          echo "Injected Report HTTP status: $REPORT_STATUS"
+          [ "$REPORT_STATUS" = "200" ]

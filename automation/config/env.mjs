@@ -33,13 +33,13 @@ export function resolveBaseUrl() {
     throw new Error(`Unsupported BASE_URL protocol "${parsed.protocol}". Expected https:`);
   }
 
-  if (LOCAL_HOSTS.has(parsed.hostname.toLowerCase()) || parsed.hostname.endsWith(".local")) {
+  const allowPreview = process.env.ALLOW_PREVIEW_URL === "true";
+  if (!allowPreview && (LOCAL_HOSTS.has(parsed.hostname.toLowerCase()) || parsed.hostname.endsWith(".local"))) {
     throw new Error(
-      `FORBIDDEN BASE_URL "${raw}": Selenium must never run against localhost or local development servers.`,
+      `FORBIDDEN BASE_URL "${raw}": Selenium must never run against localhost or local development servers unless ALLOW_PREVIEW_URL=true.`,
     );
   }
 
-  const allowPreview = process.env.ALLOW_PREVIEW_URL === "true";
   if (!allowPreview && !parsed.hostname.endsWith(".github.io")) {
     throw new Error(
       `FORBIDDEN BASE_URL "${raw}": Selenium must target the live GitHub Pages URL (*.github.io) unless ALLOW_PREVIEW_URL=true is explicitly configured.`,

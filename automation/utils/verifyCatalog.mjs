@@ -9,7 +9,7 @@ console.log(`Total Test Cases: ${catalog.length}`);
 for (const mod of MODULE_ORDER) {
   console.log(`  ${mod}: ${counts[mod]}`);
 }
-if (catalog.length < 400) {
-  console.error(`Expected >= 400 test cases, found ${catalog.length}`);
+if (catalog.length < 700) {
+  console.error(`Expected >= 700 test cases, found ${catalog.length}`);
   process.exit(1);
 }

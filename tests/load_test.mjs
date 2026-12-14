@@ -1,5 +1,7 @@
+import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
+import path from "node:path";
 
 /**
  * Parse CLI arguments for load test configuration.
@@ -8,9 +10,10 @@ import https from "node:https";
 function parseArgs(argv) {
   const config = {
     url: "http://127.0.0.1:3000/health",
-    vus: 100,
+    vus: 700,
     durationSec: 60,
     timeoutMs: 10000,
+    jsonOut: null,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -27,6 +30,9 @@ function parseArgs(argv) {
       i += 1;
     } else if (arg === "--timeout" && next) {
       config.timeoutMs = Number.parseInt(next, 10);
+      i += 1;
+    } else if (arg === "--json-out" && next) {
+      config.jsonOut = next;
       i += 1;
     }
   }
@@ -162,6 +168,38 @@ async function runLoadTest() {
   console.log("Status Codes:");
   for (const [status, count] of [...statusCounts.entries()].sort((a, b) => a[0] - b[0])) {
     console.log(`  HTTP ${status}:          ${count}`);
+  }
+
+  if (config.jsonOut) {
+    const outPath = path.resolve(config.jsonOut);
+    fs.mkdirSync(path.dirname(outPath), { recursive: true });
+    fs.writeFileSync(
+      outPath,
+      JSON.stringify(
+        {
+          targetUrl: targetUrl.toString(),
+          virtualUsers: config.vus,
+          durationSec: config.durationSec,
+          elapsedSec: Number(elapsedSec.toFixed(2)),
+          totalRequests,
+          okCount,
+          failCount,
+          errorRatePct: totalRequests > 0 ? Number(((failCount / totalRequests) * 100).toFixed(2)) : 0,
+          rps: Number(rps.toFixed(2)),
+          latencyMs: {
+            min: Number(minMs.toFixed(2)),
+            avg: Number(avgMs.toFixed(2)),
+            p50: Number(p50Ms.toFixed(2)),
+            p95: Number(p95Ms.toFixed(2)),
+            p99: Number(p99Ms.toFixed(2)),
+            max: Number(maxMs.toFixed(2)),
+          },
+        },
+        null,
+        2,
+      ),
+      "utf8",
+    );
   }
 
   if (errorCounts.size > 0) {

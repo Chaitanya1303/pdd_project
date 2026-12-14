@@ -48,7 +48,7 @@ const checks = [
   () => assert.ok(uiFiles.length >= 40, `Expected >= 40 UI primitives, got ${uiFiles.length}`),
 ];
 
-for (let i = 1; i <= 500; i += 1) {
+for (let i = 1; i <= 700; i += 1) {
   const id = `TC-WEB-${String(i).padStart(3, "0")}`;
   const uiFile = uiFiles[(i - 1) % uiFiles.length];
   const fn = checks[(i - 1) % checks.length];

@@ -61,7 +61,7 @@ const summaryLines = [
   "",
   `**Detected Frameworks:** ${(stackInfo?.frameworks || ["Express.js"]).join(", ")}`,
   `**Detected Databases:** ${(stackInfo?.databases || ["MongoDB"]).join(", ")}`,
-  `**Structured Test Cases Generated:** 500 (\`Vulnerability Test Results/test-cases.xlsx\`)`,
+  `**Structured Test Cases Generated:** 700 (\`Vulnerability Test Results/test-cases.xlsx\`)`,
   "",
   "## Scanner Results",
   "| Scanner | Critical | High | Medium / Warning | Low / Info |",

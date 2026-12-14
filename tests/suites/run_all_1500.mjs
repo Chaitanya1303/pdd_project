@@ -70,27 +70,27 @@ async function runSuiteFile(label, suiteName, filePath, excelFileName) {
 async function main() {
   const website = await runSuiteFile(
     "🌐 Website E2E & Component Test Suite (glowtics-ai-coach)",
-    "Glowtics Web App — 500-Case Suite",
+    "Glowtics Web App — 700-Case Suite",
     path.join(__dirname, "website_500.test.mjs"),
-    "Website_500_Test_Report.xlsx",
+    "Website_700_Test_Report.xlsx",
   );
   const mobile = await runSuiteFile(
     "📱 Mobile App Test Suite (GlowTics)",
-    "Glowtics Mobile App — 500-Case Suite",
+    "Glowtics Mobile App — 700-Case Suite",
     path.join(__dirname, "mobile_500.test.mjs"),
-    "Mobile_500_Test_Report.xlsx",
+    "Mobile_700_Test_Report.xlsx",
   );
   const backend = await runSuiteFile(
     "🛡️ Backend API & Security Verification Suite (GlowTics/server)",
-    "Glowtics Backend API & Security — 500-Case Suite",
+    "Glowtics Backend API & Security — 700-Case Suite",
     path.join(__dirname, "backend_500.test.mjs"),
-    "Backend_500_Test_Report.xlsx",
+    "Backend_700_Test_Report.xlsx",
   );
 
   const suites = [website, mobile, backend];
   const md = [
-    "# 🧪 Glowtics Unified 500-Case Test Execution Dashboard",
-    "All three suites below were freshly executed (500 test cases per component = 1,500 total tests).",
+    "# 🧪 Glowtics Unified 700-Case Test Execution Dashboard",
+    "All three suites below were freshly executed (700 test cases per component = 2,100 total tests).",
     "",
   ];
 
@@ -109,14 +109,14 @@ async function main() {
   }
 
   const outMd = `${md.join("\n")}\n`;
-  fs.writeFileSync(path.join(OUT_DIR, "summary-1500.md"), outMd, "utf8");
+  fs.writeFileSync(path.join(OUT_DIR, "summary-2100.md"), outMd, "utf8");
   console.log(outMd);
 
   if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, outMd, "utf8");
   }
 
-  if (suites.some((s) => s.failed > 0 || s.total < 500)) {
+  if (suites.some((s) => s.failed > 0 || s.total < 700)) {
     process.exit(1);
   }
 }

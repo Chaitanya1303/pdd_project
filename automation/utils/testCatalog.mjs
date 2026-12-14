@@ -28,7 +28,7 @@ export function generateTestCatalog() {
   const catalog = [];
 
   // 1. Authentication (45)
-  catalog.push(...buildCategoryCases("TC-AUTH", "Authentication", 45, [
+  catalog.push(...buildCategoryCases("TC-AUTH", "Authentication", 60, [
     {
       name: "Verify Sign In button opens Auth modal from Landing Nav",
       priority: "Critical",
@@ -96,7 +96,7 @@ export function generateTestCatalog() {
   ]));
 
   // 2. Authorization (45)
-  catalog.push(...buildCategoryCases("TC-AUTHZ", "Authorization", 45, [
+  catalog.push(...buildCategoryCases("TC-AUTHZ", "Authorization", 60, [
     {
       name: "Verify unauthenticated user cannot see protected navigation tabs",
       priority: "Critical",
@@ -132,7 +132,7 @@ export function generateTestCatalog() {
   ]));
 
   // 3. Navigation (40)
-  catalog.push(...buildCategoryCases("TC-NAV", "Navigation", 40, [
+  catalog.push(...buildCategoryCases("TC-NAV", "Navigation", 55, [
     {
       name: "Verify TopNav switches to Analyze tab",
       priority: "High",
@@ -189,7 +189,7 @@ export function generateTestCatalog() {
   ]));
 
   // 4. UI Validation (50)
-  catalog.push(...buildCategoryCases("TC-UI", "UI Validation", 50, [
+  catalog.push(...buildCategoryCases("TC-UI", "UI Validation", 70, [
     {
       name: "Verify Landing Hero heading and primary styling render cleanly",
       priority: "High",
@@ -233,7 +233,7 @@ export function generateTestCatalog() {
   ]));
 
   // 5. Forms (50)
-  catalog.push(...buildCategoryCases("TC-FORM", "Forms", 50, [
+  catalog.push(...buildCategoryCases("TC-FORM", "Forms", 70, [
     {
       name: "Verify Analyze Sleep slider updates displayed sleep hours value",
       priority: "High",
@@ -280,7 +280,7 @@ export function generateTestCatalog() {
   ]));
 
   // 6. CRUD Operations (50)
-  catalog.push(...buildCategoryCases("TC-CRUD", "CRUD Operations", 50, [
+  catalog.push(...buildCategoryCases("TC-CRUD", "CRUD Operations", 70, [
     {
       name: "Verify Profile Edit Name updates and saves user display name",
       priority: "Critical",
@@ -324,7 +324,7 @@ export function generateTestCatalog() {
   ]));
 
   // 7. Input Validation (45)
-  catalog.push(...buildCategoryCases("TC-VAL", "Input Validation", 45, [
+  catalog.push(...buildCategoryCases("TC-VAL", "Input Validation", 60, [
     {
       name: "Verify Auth Sign In email field enforces HTML5 email format validation",
       priority: "Critical",
@@ -360,7 +360,7 @@ export function generateTestCatalog() {
   ]));
 
   // 8. Error Handling (20)
-  catalog.push(...buildCategoryCases("TC-ERR", "Error Handling", 20, [
+  catalog.push(...buildCategoryCases("TC-ERR", "Error Handling", 30, [
     {
       name: "Verify Auth login displays inline error banner when backend request fails",
       priority: "High",
@@ -396,7 +396,7 @@ export function generateTestCatalog() {
   ]));
 
   // 9. Session Management (20)
-  catalog.push(...buildCategoryCases("TC-SESS", "Session Management", 20, [
+  catalog.push(...buildCategoryCases("TC-SESS", "Session Management", 30, [
     {
       name: "Verify session data persists across browser page refresh",
       priority: "Critical",
@@ -432,7 +432,7 @@ export function generateTestCatalog() {
   ]));
 
   // 10. File Upload (20)
-  catalog.push(...buildCategoryCases("TC-FILE", "File Upload", 20, [
+  catalog.push(...buildCategoryCases("TC-FILE", "File Upload", 30, [
     {
       name: "Verify Skin Photo UploadZone accepts valid PNG image and opens diagnostic modal",
       priority: "Critical",
@@ -468,7 +468,7 @@ export function generateTestCatalog() {
   ]));
 
   // 11. Accessibility (25)
-  catalog.push(...buildCategoryCases("TC-A11Y", "Accessibility", 25, [
+  catalog.push(...buildCategoryCases("TC-A11Y", "Accessibility", 35, [
     {
       name: "Verify document root has lang='en' attribute and non-empty title",
       priority: "High",
@@ -504,7 +504,7 @@ export function generateTestCatalog() {
   ]));
 
   // 12. Responsive Design (20)
-  catalog.push(...buildCategoryCases("TC-RESP", "Responsive Design", 20, [
+  catalog.push(...buildCategoryCases("TC-RESP", "Responsive Design", 30, [
     {
       name: "Verify Mobile S (375x812) shows hamburger menu and avoids horizontal overflow",
       priority: "High",
@@ -543,7 +543,7 @@ export function generateTestCatalog() {
   ]));
 
   // 13. Performance Smoke Tests (20)
-  catalog.push(...buildCategoryCases("TC-PERF", "Performance Smoke Tests", 20, [
+  catalog.push(...buildCategoryCases("TC-PERF", "Performance Smoke Tests", 30, [
     {
       name: "Verify initial page load completes within 8000ms SLA",
       priority: "Critical",
@@ -581,7 +581,7 @@ export function generateTestCatalog() {
   ]));
 
   // 14. Regression (50)
-  catalog.push(...buildCategoryCases("TC-REG", "Regression", 50, [
+  catalog.push(...buildCategoryCases("TC-REG", "Regression", 70, [
     {
       name: "E2E Regression: Landing -> Auth Modal -> Authenticated Dashboard -> Sign Out",
       priority: "Critical",

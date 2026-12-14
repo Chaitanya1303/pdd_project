@@ -20,7 +20,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run GitHub Dependency Review
-        uses: actions/dependency-review-action@v4
+        uses: actions/dependency-review-action@v4.9.0
         continue-on-error: true
         with:
           fail-on-severity: critical
@@ -66,7 +66,7 @@ jobs:
           semgrep scan --config p/security-audit --config p/nodejs --json --output "Vulnerability Test Results/semgrep-results.json" GlowTics/server glowtics-ai-coach/src || true
 
       - name: 3. Run Trivy Vulnerability & Misconfiguration Scan (Backend)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         continue-on-error: true
         with:
           scan-type: 'fs'
@@ -84,17 +84,17 @@ jobs:
         run: |
           npm --prefix GlowTics/server audit --json > "Vulnerability Test Results/npm-audit.json" || true
 
-      - name: 6-7. Run 500 Non-Destructive Backend Unit & API Security Tests
+      - name: 6-7. Run 700 Non-Destructive Backend Unit & API Security Tests
         run: |
           node --test tests/security/backend_api.test.mjs
           node --test tests/suites/backend_500.test.mjs
 
-      - name: Verify 500 Live E2E & 500 Backend Test Case Catalogs
+      - name: Verify 700 Live E2E & 700 Backend Test Case Catalogs
         run: |
           node automation/utils/verifyCatalog.mjs
           node tests/security/generate_audit_deliverables.mjs
 
-      - name: 8. Run Backend Baseline Performance Test (100 VUs / 60s)
+      - name: 8. Run Backend Baseline Performance Test (700 VUs / 60s)
         env:
           PORT: '3100'
           GEMINI_API_KEY: 'ci-security-perf-key'
@@ -110,7 +110,7 @@ jobs:
             fi
             sleep 0.5
           done
-          node tests/load_test.mjs --url http://127.0.0.1:3100/health --vus 100 --duration 60 | tee "Vulnerability Test Results/ci-load-test.txt"
+          node tests/load_test.mjs --url http://127.0.0.1:3100/health --vus 700 --duration 60 | tee "Vulnerability Test Results/ci-load-test.txt"
 
       - name: 9-11. Evaluate Critical-Only Security Gate & Publish Summary
         id: gate
