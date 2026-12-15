@@ -36,6 +36,8 @@ jobs:
         working-directory: frontend
         env:
           VITE_BASE_PATH: /pdd_project/
+          VITE_SUPABASE_URL: https://daclaoosiqsvzwdhaodh.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_balweDBUQVNMUT2H1v6nGw_9FqumN8o
         run: npm run build:web
 
       - name: Prepare GitHub Pages SPA fallback

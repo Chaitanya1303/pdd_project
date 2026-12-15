@@ -8,6 +8,6 @@ const env =
     : undefined;
 
 export const SUPABASE_URL =
-  env?.VITE_SUPABASE_URL || "https://YOUR_PROJECT_REF.supabase.co";
+  env?.VITE_SUPABASE_URL || "https://daclaoosiqsvzwdhaodh.supabase.co";
 export const SUPABASE_ANON_KEY =
-  env?.VITE_SUPABASE_ANON_KEY || "YOUR_SUPABASE_ANON_KEY";
+  env?.VITE_SUPABASE_ANON_KEY || "sb_publishable_balweDBUQVNMUT2H1v6nGw_9FqumN8o";
