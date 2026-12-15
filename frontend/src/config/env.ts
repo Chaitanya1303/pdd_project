@@ -1,10 +1,5 @@
-import { Platform } from "react-native";
-
 /**
- * Default backend API base URL for native mobile builds.
- * Android emulator reaches host 127.0.0.1 via 10.0.2.2.
+ * Supabase configuration for native mobile builds (Android / iOS).
  */
-export const API_BASE_URL =
-  Platform.OS === "android"
-    ? "http://10.0.2.2:3000"
-    : "http://localhost:3000";
+export const SUPABASE_URL = "https://daclaoosiqsvzwdhaodh.supabase.co";
+export const SUPABASE_ANON_KEY = "sb_publishable_balweDBUQVNMUT2H1v6nGw_9FqumN8o";

@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { setApiToken, syncSavedState } from "../services/api";
+import { getProfile, logoutUser, setApiToken, syncSavedState } from "../services/api";
+import { isSupabaseConfigured, supabase } from "../services/supabase";
 
 export const STORAGE_KEY = "glowtics_mobile_app_data_v1";
 
@@ -208,6 +209,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         if (rawProfile) {
           setUserProfile(JSON.parse(rawProfile));
         }
+
+        if (isSupabaseConfigured()) {
+          const {
+            data: { session },
+          } = await supabase.auth.getSession();
+          if (session?.access_token) {
+            setAuthToken(session.access_token);
+            setIsAuthenticated(true);
+            try {
+              const profileRes = await getProfile();
+              if (profileRes.userProfile) setUserProfile(profileRes.userProfile);
+              if (profileRes.appData) {
+                setData((prev) => ({
+                  ...emptyData,
+                  ...prev,
+                  ...profileRes.appData,
+                }));
+              }
+            } catch {
+              // Keep cached AsyncStorage state if offline
+            }
+          }
+        }
       } catch (e) {
         console.error("Failed to load state from AsyncStorage:", e);
       } finally {
@@ -215,6 +239,24 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     };
     loadState();
+  }, []);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session?.access_token) {
+        setAuthToken(session.access_token);
+      } else if (event === "SIGNED_OUT") {
+        setAuthToken(null);
+        setIsAuthenticated(false);
+        setUserProfile(null);
+      }
+    });
+    return () => {
+      subscription.unsubscribe();
+    };
   }, []);
 
   // Save to AsyncStorage when state changes
@@ -238,7 +280,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setData((d) => {
       const next = JSON.parse(JSON.stringify(d)); // safe deep copy for React Native
       fn(next);
-      // Silently dispatch update changes to MongoDB in the background
+      // Silently dispatch update changes to Supabase in the background
       if (isAuthenticated && authToken) {
         syncSavedState(next);
       }
@@ -247,6 +289,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   };
 
   const reset = async () => {
+    await logoutUser();
     try {
       await AsyncStorage.removeItem(STORAGE_KEY);
       await AsyncStorage.removeItem(STORAGE_KEY + "_onboarded");

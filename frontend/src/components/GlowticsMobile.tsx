@@ -63,8 +63,7 @@ import Svg, {
   Path,
 } from "react-native-svg";
 import { useApp, AppProvider, emptyData, AnalysisResult } from "../context/AppContext";
-import { API_BASE_URL } from "../config/env";
-import { authFetch } from "../services/api";
+import { analyzeDiagnostics, getNutritionInsights } from "../services/api";
 import {
   capturePhotoFromCamera,
   pickImageFromLibrary,
@@ -76,7 +75,6 @@ import { LineChartGlow } from "./LineChartGlow";
 import { OnboardingScreen } from "./OnboardingScreen";
 import { AuthScreen } from "./AuthScreen";
 
-const SERVER_URL = API_BASE_URL;
 const EFFECTIVE_W =
   Platform.OS === "web"
     ? Math.min(Dimensions.get("window").width, 520)
@@ -1445,17 +1443,8 @@ function AnalyzeTab() {
         };
       }
 
-      // POST to our Express backend
-      const res = await authFetch(`${SERVER_URL}/api/analyze`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-
-      const json = (await res.json()) as any;
-      if (!res.ok) {
-        throw new Error(json.error || "Analysis failed");
-      }
+      // POST to Supabase Edge Function
+      const json = await analyzeDiagnostics(payload);
 
       setApiResult({ json, activeProducts });
     } catch (e: any) {
@@ -2482,15 +2471,7 @@ function NutritionTab() {
   const getInsights = async () => {
     setInsightLoading(true);
     try {
-      const res = await authFetch(`${SERVER_URL}/api/nutrition-insights`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nutritionLog: data.nutritionLog }),
-      });
-      const json = (await res.json()) as any;
-      if (!res.ok) {
-        throw new Error(json.error || "Nutrition analysis failed");
-      }
+      const json = await getNutritionInsights(data.nutritionLog);
       update((d) => {
         d.nutritionInsights = json;
       });

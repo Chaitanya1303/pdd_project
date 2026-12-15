@@ -1,8 +1,13 @@
 /**
- * Backend API base URL for web builds.
- * Override with VITE_API_URL in .env if needed.
+ * Supabase configuration for web builds (Vite).
+ * Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in frontend/.env.
  */
-export const API_BASE_URL =
-  (typeof import.meta !== "undefined" &&
-    (import.meta as { env?: Record<string, string> }).env?.VITE_API_URL) ||
-  "http://localhost:3000";
+const env =
+  typeof import.meta !== "undefined"
+    ? (import.meta as { env?: Record<string, string> }).env
+    : undefined;
+
+export const SUPABASE_URL =
+  env?.VITE_SUPABASE_URL || "https://YOUR_PROJECT_REF.supabase.co";
+export const SUPABASE_ANON_KEY =
+  env?.VITE_SUPABASE_ANON_KEY || "YOUR_SUPABASE_ANON_KEY";

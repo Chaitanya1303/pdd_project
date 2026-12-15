@@ -1,24 +1,50 @@
-# GlowTics (React Native for Mobile & Web)
+# GlowTics Frontend (React Native for Web & Mobile)
 
-Unified bare React Native application (without Expo) running on **Android**, **iOS**, and **Web** (`react-native-web` + Vite) from a single shared codebase.
+Unified bare React Native (`0.81.5`, without Expo) application running on **Web** (`react-native-web` + Vite), **Android**, and **iOS** from one shared codebase, connected to **Supabase** (`../supabase`).
 
 ## Prerequisites
 
 - Node.js `>= 20`
-- Backend server running from `../backend` (`npm start`)
-- For Android/iOS native builds: Android Studio / Xcode configured for React Native CLI
+- Configured Supabase project (see root `../README.md`)
+- For Android builds: Android Studio (SDK + Emulator or USB device) and JDK 17
+- For iOS builds (macOS only): Xcode and CocoaPods
 
-## Install Dependencies
+## Setup
 
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Configure Supabase credentials:
+   - **Web:** Copy `.env.example` to `.env` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
+   - **Mobile:** Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` in `src/config/env.ts`.
+
+## Run Web Application
+
+- **Development server:** `npm run web` (default `http://localhost:5173`)
+- **Production build:** `npm run build:web`
+- **Preview production build:** `npm run preview:web`
+
+## Run Mobile Application
+
+### Android
+1. Start Metro in Terminal 1:
+   ```bash
+   npm start
+   ```
+2. Build and run on Android in Terminal 2:
+   ```bash
+   npm run android
+   ```
+
+### iOS (macOS only)
 ```bash
-npm install
+cd ios && pod install && cd ..
+npm start
+npm run ios
 ```
 
-## Run
+## Checks
 
-- **Web (Dev):** `npm run web`
-- **Web (Production Build):** `npm run build:web`
-- **Metro Bundler (Mobile):** `npm start`
-- **Android:** `npm run android`
-- **iOS:** `npm run ios`
-- **TypeScript Check:** `npm run typecheck`
+- **TypeScript check:** `npm run typecheck`
+- **Lint:** `npm run lint`
