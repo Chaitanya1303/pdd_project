@@ -2,19 +2,22 @@ import React, { useState } from "react";
 import {
   Platform,
   ScrollView,
+  Share,
   StyleSheet,
   Switch,
   Text,
   useWindowDimensions,
   View,
 } from "react-native";
-import { AlertTriangle, Bell, Download, ShieldCheck, User } from "lucide-react-native";
+import { AlertTriangle, Bell, Download, FileText, ShieldCheck, User } from "lucide-react-native";
 import { useApp } from "../../context/AppContext";
+import { useTheme, useThemedStyles } from "../../context/ThemeContext";
 import { CONSENT_VERSION } from "../../domain/rulesEngine";
-import type { DietPreferenceId, GoalId } from "../../domain/types";
+import type { ConcernId, DietPreferenceId, GoalId, WellnessProfile } from "../../domain/types";
 import { saveRemoteConsent } from "../../services/api";
-import { C, Fonts, Radius, Space } from "../../theme/tokens";
+import { Fonts, Radius, Space, type ThemePalette } from "../../theme/tokens";
 import { showAlert } from "../../utils/mediaPicker";
+import { buildBioReportPdfBytes, buildBioReportSummaryText } from "../../utils/pdfReport";
 import {
   Chip,
   FieldInput,
@@ -40,14 +43,66 @@ const DIETS: Array<{ id: DietPreferenceId; label: string }> = [
   { id: "nut_free", label: "Nut-free" },
 ];
 
+const SEX_OPTIONS: Array<{ id: NonNullable<WellnessProfile["biologicalSex"]>; label: string }> = [
+  { id: "female", label: "Female" },
+  { id: "male", label: "Male" },
+  { id: "other", label: "Other" },
+  { id: "prefer_not_to_say", label: "Prefer not to say" },
+];
+
+const SKIN_TYPES: Array<{ id: NonNullable<WellnessProfile["skinType"]>; label: string }> = [
+  { id: "oily", label: "Oily" },
+  { id: "dry", label: "Dry" },
+  { id: "combination", label: "Combination" },
+  { id: "normal", label: "Normal" },
+  { id: "sensitive", label: "Sensitive" },
+];
+
+const SCALP_TYPES: Array<{ id: NonNullable<WellnessProfile["scalpType"]>; label: string }> = [
+  { id: "oily", label: "Oily" },
+  { id: "dry", label: "Dry" },
+  { id: "balanced", label: "Balanced" },
+  { id: "flaky_sensitive", label: "Flaky / Sensitive" },
+];
+
+const HAIR_TEXTURES: Array<{ id: NonNullable<WellnessProfile["hairTexture"]>; label: string }> = [
+  { id: "straight", label: "Straight" },
+  { id: "wavy", label: "Wavy" },
+  { id: "curly", label: "Curly" },
+  { id: "coily", label: "Coily" },
+];
+
+const CONCERNS: Array<{ id: ConcernId; label: string }> = [
+  { id: "acne_blemishes", label: "Acne & blemishes" },
+  { id: "dryness_flaking", label: "Dryness / flaking" },
+  { id: "oiliness", label: "Oiliness" },
+  { id: "sensitivity_redness", label: "Sensitivity / redness" },
+  { id: "scalp_dryness", label: "Scalp dryness" },
+  { id: "hair_shedding", label: "Hair shedding" },
+];
+
+const SUN_OPTIONS: Array<{ id: NonNullable<WellnessProfile["sunExposure"]>; label: string }> = [
+  { id: "low", label: "Low" },
+  { id: "moderate", label: "Moderate" },
+  { id: "high", label: "High" },
+];
+
 export function ProfileTab() {
   const { data, updateProfile, deleteAllPersonalData, reset, userProfile } = useApp();
+  const { palette: C } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { width } = useWindowDimensions();
   const isWebWide = Platform.OS === "web" && width >= 860;
 
   const [editingPrefs, setEditingPrefs] = useState(false);
   const [nameInput, setNameInput] = useState(data.profile.name);
   const [allergiesInput, setAllergiesInput] = useState(data.profile.allergies.join(", "));
+  const [ageInput, setAgeInput] = useState(data.profile.age ? String(data.profile.age) : "");
+  const [conditionsInput, setConditionsInput] = useState(
+    (data.profile.healthConditions || []).join(", ")
+  );
+  const [medicationsInput, setMedicationsInput] = useState(data.profile.medications || "");
+  const [productsInput, setProductsInput] = useState(data.profile.currentProductsNote || "");
   const [savedNotice, setSavedNotice] = useState("");
   const [exportJsonPreview, setExportJsonPreview] = useState<string | null>(null);
   const [deletingData, setDeletingData] = useState(false);
@@ -62,6 +117,32 @@ export function ProfileTab() {
     const curr = data.profile.dietPreferences;
     const next = curr.includes(id) ? curr.filter((d) => d !== id) : [...curr, id];
     updateProfile({ dietPreferences: next });
+  };
+
+  const toggleConcern = (id: ConcernId) => {
+    const curr = data.profile.concerns;
+    const next = curr.includes(id) ? curr.filter((c) => c !== id) : [...curr, id];
+    updateProfile({ concerns: next });
+  };
+
+  const saveBioDetails = () => {
+    const parsedAge = ageInput.trim() ? Number(ageInput.trim()) : null;
+    const age =
+      parsedAge !== null && Number.isFinite(parsedAge) && parsedAge >= 10 && parsedAge <= 110
+        ? Math.round(parsedAge)
+        : null;
+    const healthConditions = conditionsInput
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    updateProfile({
+      age,
+      healthConditions,
+      medications: medicationsInput.trim(),
+      currentProductsNote: productsInput.trim(),
+      profileSetupCompleted: true,
+    });
+    setSavedNotice("Bio-profile details saved & synced to analysis.");
   };
 
   const saveProfileEdits = () => {
@@ -114,6 +195,30 @@ export function ProfileTab() {
 
     setExportJsonPreview(json);
     setSavedNotice("JSON export ready below.");
+  };
+
+  const handleDownloadPdf = async () => {
+    if (Platform.OS === "web" && typeof document !== "undefined") {
+      const pdfBytes = buildBioReportPdfBytes(data, userProfile?.email);
+      const blob = new Blob([pdfBytes as unknown as BlobPart], { type: "application/pdf" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `glowtics-issues-solutions-${new Date().toISOString().slice(0, 10)}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      setSavedNotice("Downloaded your Issues & Solutions PDF report.");
+      return;
+    }
+
+    const summary = buildBioReportSummaryText(data, userProfile?.email);
+    await Share.share({
+      title: "GLOWTICS Bio-Intelligence Report",
+      message: summary,
+    }).catch(() => {});
+    setSavedNotice("Report summary ready to share/save.");
   };
 
   const handleDeleteAllData = () => {
@@ -233,6 +338,135 @@ export function ProfileTab() {
 
           <SectionCard>
             <View style={styles.rowHeader}>
+              <User size={18} color={C.emerald} />
+              <Text style={styles.cardTitle}>
+                Bio-Profile Details (Used in Skin &amp; Hair Analysis)
+              </Text>
+            </View>
+            <Text style={styles.copy}>
+              Demographics, baseline traits, health context, and sun habits directly guide your
+              Skin, Hair, Gap Analyzer, and product suggestions.
+            </Text>
+
+            <FieldInput
+              label="Age"
+              value={ageInput}
+              onChangeText={setAgeInput}
+              keyboardType="number-pad"
+              placeholder="e.g., 24"
+            />
+
+            <Text style={styles.groupLabel}>Biological sex</Text>
+            <View style={styles.chipWrap}>
+              {SEX_OPTIONS.map((opt) => (
+                <Chip
+                  key={opt.id}
+                  label={opt.label}
+                  selected={data.profile.biologicalSex === opt.id}
+                  onPress={() =>
+                    updateProfile({
+                      biologicalSex: data.profile.biologicalSex === opt.id ? "" : opt.id,
+                    })
+                  }
+                />
+              ))}
+            </View>
+
+            <Text style={styles.groupLabel}>Skin type</Text>
+            <View style={styles.chipWrap}>
+              {SKIN_TYPES.map((opt) => (
+                <Chip
+                  key={opt.id}
+                  label={opt.label}
+                  selected={data.profile.skinType === opt.id}
+                  onPress={() =>
+                    updateProfile({ skinType: data.profile.skinType === opt.id ? "" : opt.id })
+                  }
+                />
+              ))}
+            </View>
+
+            <Text style={styles.groupLabel}>Scalp type</Text>
+            <View style={styles.chipWrap}>
+              {SCALP_TYPES.map((opt) => (
+                <Chip
+                  key={opt.id}
+                  label={opt.label}
+                  selected={data.profile.scalpType === opt.id}
+                  onPress={() =>
+                    updateProfile({ scalpType: data.profile.scalpType === opt.id ? "" : opt.id })
+                  }
+                />
+              ))}
+            </View>
+
+            <Text style={styles.groupLabel}>Hair texture</Text>
+            <View style={styles.chipWrap}>
+              {HAIR_TEXTURES.map((opt) => (
+                <Chip
+                  key={opt.id}
+                  label={opt.label}
+                  selected={data.profile.hairTexture === opt.id}
+                  onPress={() =>
+                    updateProfile({
+                      hairTexture: data.profile.hairTexture === opt.id ? "" : opt.id,
+                    })
+                  }
+                />
+              ))}
+            </View>
+
+            <Text style={styles.groupLabel}>Top skin &amp; hair concerns</Text>
+            <View style={styles.chipWrap}>
+              {CONCERNS.map((opt) => (
+                <Chip
+                  key={opt.id}
+                  label={opt.label}
+                  selected={data.profile.concerns.includes(opt.id)}
+                  onPress={() => toggleConcern(opt.id)}
+                />
+              ))}
+            </View>
+
+            <Text style={styles.groupLabel}>Sun exposure</Text>
+            <View style={styles.chipWrap}>
+              {SUN_OPTIONS.map((opt) => (
+                <Chip
+                  key={opt.id}
+                  label={opt.label}
+                  selected={data.profile.sunExposure === opt.id}
+                  onPress={() =>
+                    updateProfile({
+                      sunExposure: data.profile.sunExposure === opt.id ? "" : opt.id,
+                    })
+                  }
+                />
+              ))}
+            </View>
+
+            <FieldInput
+              label="Health conditions (e.g., PCOS, thyroid — comma-separated)"
+              value={conditionsInput}
+              onChangeText={setConditionsInput}
+              placeholder="e.g., PCOS, Thyroid"
+            />
+            <FieldInput
+              label="Current medications (optional)"
+              value={medicationsInput}
+              onChangeText={setMedicationsInput}
+              placeholder="e.g., none"
+            />
+            <FieldInput
+              label="Current products (optional)"
+              value={productsInput}
+              onChangeText={setProductsInput}
+              placeholder="e.g., gentle cleanser, sunscreen"
+            />
+            <PrimaryButton label="Save Bio-Profile Details" onPress={saveBioDetails} />
+          </SectionCard>
+
+          <SectionCard>
+            <View style={styles.rowHeader}>
               <Bell size={18} color={C.emerald} />
               <Text style={styles.cardTitle}>Reminders &amp; check-in counters</Text>
             </View>
@@ -248,7 +482,8 @@ export function ProfileTab() {
                     reminders: { ...data.profile.reminders, dailyCheckInEnabled: v },
                   })
                 }
-                trackColor={{ false: C.tint, true: C.emerald }}
+                trackColor={{ false: "rgba(255,255,255,0.16)", true: C.teal }}
+                thumbColor={data.profile.reminders.dailyCheckInEnabled ? C.lime : "#E5E7EB"}
               />
             </View>
             <View style={styles.toggleRow}>
@@ -263,7 +498,8 @@ export function ProfileTab() {
                     reminders: { ...data.profile.reminders, streaksEnabled: v },
                   })
                 }
-                trackColor={{ false: C.tint, true: C.emerald }}
+                trackColor={{ false: "rgba(255,255,255,0.16)", true: C.teal }}
+                thumbColor={data.profile.reminders.streaksEnabled ? C.lime : "#E5E7EB"}
               />
             </View>
           </SectionCard>
@@ -286,7 +522,8 @@ export function ProfileTab() {
               <Switch
                 value={data.profile.consents.photo_journal}
                 onValueChange={(v) => toggleConsent("photo_journal", v)}
-                trackColor={{ false: C.tint, true: C.emerald }}
+                trackColor={{ false: "rgba(255,255,255,0.16)", true: C.teal }}
+                thumbColor={data.profile.consents.photo_journal ? C.lime : "#E5E7EB"}
               />
             </View>
             <View style={styles.toggleRow}>
@@ -298,7 +535,8 @@ export function ProfileTab() {
                 value={data.profile.consents.ai_photo_review}
                 disabled={!data.profile.consents.photo_journal}
                 onValueChange={(v) => toggleConsent("ai_photo_review", v)}
-                trackColor={{ false: C.tint, true: C.emerald }}
+                trackColor={{ false: "rgba(255,255,255,0.16)", true: C.teal }}
+                thumbColor={data.profile.consents.ai_photo_review ? C.lime : "#E5E7EB"}
               />
             </View>
             <View style={styles.toggleRow}>
@@ -309,9 +547,22 @@ export function ProfileTab() {
               <Switch
                 value={data.profile.consents.lab_prototype}
                 onValueChange={(v) => toggleConsent("lab_prototype", v)}
-                trackColor={{ false: C.tint, true: C.emerald }}
+                trackColor={{ false: "rgba(255,255,255,0.16)", true: C.teal }}
+                thumbColor={data.profile.consents.lab_prototype ? C.lime : "#E5E7EB"}
               />
             </View>
+          </SectionCard>
+
+          <SectionCard tone="teal">
+            <View style={styles.rowHeader}>
+              <FileText size={18} color={C.lime} />
+              <Text style={styles.cardTitle}>Download Issues &amp; Solutions PDF</Text>
+            </View>
+            <Text style={styles.copy}>
+              Generate a complete PDF summary of your skin &amp; hair observations, blood report
+              internal causes, recommended care products, and nutritious Indian food solutions.
+            </Text>
+            <PrimaryButton label="Download PDF Report" onPress={handleDownloadPdf} />
           </SectionCard>
 
           <SectionCard>
@@ -365,7 +616,8 @@ export function ProfileTab() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (C: ThemePalette) =>
+  StyleSheet.create({
   container: {
     padding: Space.sm,
     paddingBottom: Space.lg,
@@ -424,7 +676,7 @@ const styles = StyleSheet.create({
   editBox: {
     padding: 12,
     borderRadius: Radius.md,
-    backgroundColor: C.bg,
+    backgroundColor: "rgba(255,255,255,0.04)",
     borderWidth: 1,
     borderColor: C.border,
   },
@@ -455,7 +707,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     padding: 10,
     borderRadius: Radius.md,
-    backgroundColor: C.bg,
+    backgroundColor: "rgba(255,255,255,0.04)",
     borderWidth: 1,
     borderColor: C.border,
     maxHeight: 200,
@@ -464,4 +716,4 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: C.dark,
   },
-});
+  });

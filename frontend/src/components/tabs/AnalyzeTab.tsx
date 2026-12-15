@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Image as RNImage,
+  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -12,18 +13,30 @@ import {
 } from "react-native";
 import {
   Camera,
+  Copy,
   Droplets,
+  ExternalLink,
   FileText,
   FlaskConical,
   Layers,
   MessageSquare,
   Package,
+  RefreshCw,
   Send,
   ShieldCheck,
+  ShoppingBag,
   Sparkles,
 } from "lucide-react-native";
 import { useApp } from "../../context/AppContext";
+import { useTheme, useThemedStyles } from "../../context/ThemeContext";
+import { useToast } from "../../context/ToastContext";
+import { buildBiomarkerSkinHairInsights } from "../../domain/biomarkerInsights";
 import { NUTRITION_CATALOG, ROUTINE_CATALOG } from "../../domain/catalog";
+import {
+  getAmazonSearchUrl,
+  getFlipkartSearchUrl,
+  recommendProductsForAnalysis,
+} from "../../domain/productRecommendations";
 import {
   analyzeSleepSymptomPattern,
   checkProductCompatibility,
@@ -47,20 +60,28 @@ import {
   deleteRemoteLabEntry,
   deleteRemoteProductEntry,
   extractLabDraft,
+  getNutritionInsights,
   getSignedPrivatePhotoUrl,
   saveRemoteConsent,
   saveRemoteLabEntry,
   saveRemoteProductEntry,
   uploadPrivatePhotoEntry,
 } from "../../services/api";
-import { C, Fonts, Radius, Space } from "../../theme/tokens";
+import { Fonts, Radius, Space, type ThemePalette } from "../../theme/tokens";
 import {
   capturePhotoFromCamera,
   pickImageFromLibrary,
   pickPdfDocument,
   showAlert,
 } from "../../utils/mediaPicker";
-import { HorizontalBar } from "../ui/Charts";
+import {
+  AiThinkingDots,
+  DnaHelixLoader,
+  MolecularLoader,
+  ScanningOverlay,
+  TermTooltip,
+} from "../ui/BioLoaders";
+import { HorizontalBar, SkeletonBlock } from "../ui/Charts";
 import {
   Chip,
   FieldInput,
@@ -87,6 +108,7 @@ interface ChatMsg {
   role: "user" | "assistant";
   text: string;
   source?: string;
+  prompt?: string;
 }
 
 export function AnalyzeTab({
@@ -97,6 +119,9 @@ export function AnalyzeTab({
   onChangeSection?: (s: AnalyzeSection) => void;
 }) {
   const { data, update, updateProfile, setTab } = useApp();
+  const { palette: C } = useTheme();
+  const styles = useThemedStyles(createStyles);
+  const { showToast } = useToast();
   const { width } = useWindowDimensions();
   const isWide = width >= 780;
   const isWebWide = Platform.OS === "web" && width >= 860;
@@ -115,7 +140,10 @@ export function AnalyzeTab({
   const [signedUrls, setSignedUrls] = useState<Record<string, string>>({});
   const fetchedIdsRef = useRef<Set<string>>(new Set());
   const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compareSplit, setCompareSplit] = useState(50);
+  const [dragActive, setDragActive] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
+  const [analyzingPhotoId, setAnalyzingPhotoId] = useState<string | null>(null);
   const [aiError, setAiError] = useState("");
 
   // Product journal state
@@ -126,14 +154,16 @@ export function AnalyzeTab({
   const [prodErr, setProdErr] = useState("");
   const [savingProd, setSavingProd] = useState(false);
 
-  // Assistant state
+  // GLOWTICS AI Assistant state
   const [chatInput, setChatInput] = useState("");
+  const [assistantTyping, setAssistantTyping] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   const [chatMessages, setChatMessages] = useState<ChatMsg[]>([
     {
       id: "welcome",
       role: "assistant",
-      text: "Ask about your 28-day sleep & symptom records, routine suggestions, product ingredient checks, or meal ideas. Answers are grounded strictly in your saved GlowTics records.",
-      source: "GlowTics Grounded Assistant",
+      text: "Welcome to GLOWTICS AI. Ask about your skin observations, hair care, uploaded blood reports, nutritional gaps, or 28-day habit trends. All responses distinguish measured records from AI observations.",
+      source: "GLOWTICS Bio-Intelligence",
     },
   ]);
 
@@ -277,11 +307,24 @@ export function AnalyzeTab({
       return;
     }
     setAiLoading(true);
+    setAnalyzingPhotoId(entry.id);
     setAiError("");
     try {
+      const profileSignals = [
+        ...data.profile.concerns.map((c) => c.replace(/_/g, " ")),
+        data.profile.age ? `age:${data.profile.age}` : "",
+        data.profile.biologicalSex ? `sex:${data.profile.biologicalSex}` : "",
+        data.profile.skinType ? `skinType:${data.profile.skinType}` : "",
+        data.profile.scalpType ? `scalpType:${data.profile.scalpType}` : "",
+        data.profile.hairTexture ? `hairTexture:${data.profile.hairTexture}` : "",
+        ...(data.profile.healthConditions || []).map((c) => `condition:${c}`),
+        data.profile.medications ? `medications:${data.profile.medications}` : "",
+        data.profile.sunExposure ? `sunExposure:${data.profile.sunExposure}` : "",
+        data.profile.currentProductsNote ? `currentProducts:${data.profile.currentProductsNote}` : "",
+      ].filter(Boolean);
       const res = await analyzePhotoObservation({
         analysisType: entry.category,
-        diagnosticAnswers: data.profile.concerns,
+        diagnosticAnswers: profileSignals,
         dailyLog: { sleep: 0, stress: 0, water: 0, productsUsed: [] },
         image: img,
       });
@@ -294,10 +337,13 @@ export function AnalyzeTab({
           p.id === entry.id ? { ...p, aiObservation: summary } : p
         );
       });
+      showToast("AI photo observation ready", "success");
     } catch (e: any) {
       setAiError(e?.message || "Optional AI observation could not complete.");
+      showToast("AI observation could not complete", "error");
     } finally {
       setAiLoading(false);
+      setAnalyzingPhotoId(null);
     }
   };
 
@@ -339,54 +385,88 @@ export function AnalyzeTab({
     }
   };
 
-  const answerAssistantQuery = (rawQ: string) => {
+  const answerAssistantQuery = async (rawQ: string, isRegenerate = false) => {
     const q = rawQ.trim();
     if (!q) return;
-    const lower = q.toLowerCase();
-
-    let reply = "";
-    let source = "Reviewed Catalog & User Records";
-
-    if (lower.includes("sleep") || lower.includes("trend") || lower.includes("pattern") || lower.includes("28")) {
-      reply = `${pattern.message} (${pattern.reason}) ${pattern.limitations}`;
-      source = `Rules Engine v${pattern.ruleVersion}`;
-    } else if (lower.includes("allerg") || lower.includes("product") || lower.includes("ingredient")) {
-      if (data.products.length === 0) {
-        reply =
-          "No products are logged yet. Add a product and its ingredient list in Gap Analyzer to check for possible matches against your stated allergies.";
-      } else {
-        const flagged = data.products.filter(
-          (p) => checkProductCompatibility(p.ingredientList, data.profile.allergies).status === "possible_match"
-        );
-        reply =
-          flagged.length > 0
-            ? `Found ${flagged.length} product(s) with possible allergy matches: ${flagged.map((f) => f.name).join(", ")}. Review the label and patch-test before using.`
-            : `Checked ${data.products.length} logged product(s). ${data.profile.allergies.length === 0 ? "Your allergies are not set yet, so compatibility cannot be verified." : "No exact matches were found, though unknown aliases do not confirm safety."}`;
-      }
-      source = "Product Compatibility Checker";
-    } else if (lower.includes("meal") || lower.includes("food") || lower.includes("nutrition") || lower.includes("diet")) {
-      const top = meals.slice(0, 2).map((m) => `${m.title} (${m.reason})`).join("; ");
-      reply = top
-        ? `Based on your preferences, sample meal ideas include: ${top}. ${data.profile.allergies.length === 0 ? "Allergies are not set — always verify ingredients." : ""}`
-        : "No sample meals matched all combined filters. Adjust your dietary filters in Nutrition or Profile.";
-      source = "Reviewed Nutrition Catalog";
-    } else if (lower.includes("routine") || lower.includes("skin") || lower.includes("hair")) {
-      const topR = routines.slice(0, 2).map((r) => `${r.title} (${r.reason})`).join("; ");
-      reply = topR
-        ? `Top low-risk routine steps for your goals: ${topR}.`
-        : "No matching routines found. Review your goals and allergy settings in Profile.";
-      source = "Reviewed Routine Catalog";
-    } else {
-      reply = `Your current 28-day coverage is ${coverage.loggedInWindow} day(s). I cannot provide medical diagnoses or prescribe treatments. Try asking about your 28-day sleep pattern, product allergies, routine steps, or meal ideas.`;
-      source = "GlowTics Safety Guardrails";
+    if (!isRegenerate) {
+      setChatMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", text: q }]);
+      setChatInput("");
     }
+    setAssistantTyping(true);
 
-    setChatMessages((prev) => [
-      ...prev,
-      { id: `u-${Date.now()}`, role: "user", text: q },
-      { id: `a-${Date.now() + 1}`, role: "assistant", text: reply, source },
-    ]);
-    setChatInput("");
+    try {
+      const lower = q.toLowerCase();
+      let reply = "";
+      let source = "GLOWTICS Grounded Rules";
+
+      if (lower.includes("nutrition") || lower.includes("meal") || lower.includes("deficien") || lower.includes("diet")) {
+        const todayMeals = data.checkIns.find((c) => !c.isExample && c.localDate === today)?.meals || [];
+        if (todayMeals.length > 0) {
+          try {
+            const aiNut = await getNutritionInsights({
+              breakfast: todayMeals,
+              lunch: [],
+              dinner: [],
+              snacks: [],
+            });
+            if (aiNut?.nutritionFeedback) {
+              reply = `${aiNut.nutritionFeedback} Suggestions: ${(aiNut.suggestions || []).join(" · ")}`;
+              source = "Supabase AI Nutrition Edge Function";
+            }
+          } catch {
+            // Fall back to deterministic catalog below
+          }
+        }
+        if (!reply) {
+          const top = meals.slice(0, 2).map((m) => `${m.title} (${m.reason})`).join("; ");
+          reply = top
+            ? `Based on your preferences, sample meal ideas include: ${top}. Note: GlowTics never infers vitamin deficiencies without confirmed lab records.`
+            : "No sample meals matched all combined filters. Adjust preferences in Nutrition or Profile.";
+          source = "Reviewed Nutrition Catalog";
+        }
+      } else if (lower.includes("blood") || lower.includes("lab") || lower.includes("biomarker")) {
+        if (data.labDocuments.length === 0) {
+          reply =
+            "No confirmed blood report values are stored yet. Enable the Blood Report prototype and confirm printed lab values to inspect them here — GlowTics never invents or diagnoses lab values.";
+        } else {
+          reply = `You have ${data.labDocuments.length} confirmed lab record(s): ${data.labDocuments
+            .slice(0, 4)
+            .map((d) => `${d.analyte}: ${d.value} ${d.unit} (printed range: ${d.printedRange || "none"})`)
+            .join("; ")}. Discuss abnormal values with a qualified clinician.`;
+        }
+        source = "Confirmed Lab Records";
+      } else if (lower.includes("skin")) {
+        const skinPhotos = data.photoJournal.filter((p) => p.category === "skin");
+        const obs = skinPhotos.find((p) => p.aiObservation)?.aiObservation;
+        const topRoutine = routines[0];
+        reply = `${obs ? `Latest AI observation (non-diagnostic): ${obs} ` : ""}You have ${skinPhotos.length} private skin entry/entries and ${data.products.length} logged product(s). Recommended low-risk step: ${topRoutine?.title || "Use a gentle fragrance-free cleanser"}.`;
+        source = "Skin Intelligence & Routine Catalog";
+      } else if (lower.includes("hair") || lower.includes("scalp")) {
+        const hairPhotos = data.photoJournal.filter((p) => p.category === "hair");
+        const obs = hairPhotos.find((p) => p.aiObservation)?.aiObservation;
+        reply = `${obs ? `Latest AI hair observation (non-diagnostic): ${obs} ` : ""}You have ${hairPhotos.length} private hair/scalp photo(s). Gentle scalp care: massage gently with fingertips using lukewarm water and avoid harsh sulfates if sensitive.`;
+        source = "Hair Intelligence & MedlinePlus Guidance";
+      } else {
+        reply = `${pattern.message} (${pattern.reason}) ${pattern.limitations}`;
+        source = `Rules Engine v${pattern.ruleVersion}`;
+      }
+
+      setChatMessages((prev) => [
+        ...prev,
+        { id: `a-${Date.now()}`, role: "assistant", text: reply, source, prompt: q },
+      ]);
+    } finally {
+      setAssistantTyping(false);
+    }
+  };
+
+  const handleCopyMessage = (msg: ChatMsg) => {
+    if (Platform.OS === "web" && typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(msg.text).catch(() => {});
+    }
+    setCopiedId(msg.id);
+    showToast("Copied to clipboard", "success");
+    setTimeout(() => setCopiedId(null), 1500);
   };
 
   const handleExtractLabFile = async () => {
@@ -477,6 +557,33 @@ export function AnalyzeTab({
     const items = data.photoJournal.filter(
       (p) => p.category === category && p.deletionStatus !== "deleted"
     );
+    const latestObservation = items.find((p) => p.aiObservation)?.aiObservation || "";
+    const profileContextText = [
+      data.profile.skinType,
+      data.profile.scalpType,
+      data.profile.hairTexture,
+      data.profile.sunExposure ? `${data.profile.sunExposure} sun` : "",
+      ...(data.profile.healthConditions || []),
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const recommendedProducts = recommendProductsForAnalysis({
+      category,
+      observationText: latestObservation,
+      concerns: data.profile.concerns,
+      allergies: data.profile.allergies,
+      profileContextText,
+      limit: 4,
+    });
+    const openShopLink = async (url: string) => {
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.open(url, "_blank", "noopener,noreferrer");
+        return;
+      }
+      await Linking.openURL(url).catch(() => {
+        showToast("Could not open shopping link", "error");
+      });
+    };
     const comparePair = items.filter((p) => compareIds.includes(p.id)).slice(0, 2);
     const relevantRoutines = routines.filter((r) =>
       category === "skin"
@@ -490,28 +597,70 @@ export function AnalyzeTab({
           <SectionCard>
             <View style={styles.rowHeader}>
               {category === "skin" ? (
-                <Sparkles size={19} color={C.emerald} />
+                <Sparkles size={19} color={C.mint} />
               ) : (
-                <Droplets size={19} color={C.emerald} />
+                <Droplets size={19} color={C.teal} />
               )}
               <Text style={styles.cardTitle}>
-                {category === "skin" ? "Skin Intelligence & Photo Journal" : "Hair & Scalp Intelligence"}
+                {category === "skin" ? "Skin Intelligence" : "Hair & Scalp Intelligence"}
               </Text>
             </View>
             <Text style={styles.copy}>
-              Photos are optional and stored privately per account. Use consistent lighting to make
-              your own entries easier to compare over time.
+              Photos are optional and stored privately in your account vault. Use consistent
+              lighting for side-by-side comparison. AI observations are informational, not clinical
+              diagnoses.
             </Text>
+            <View style={{ marginBottom: 10 }}>
+              <TermTooltip
+                term="TEWL / Barrier"
+                explanation="Transepidermal water loss (TEWL) reflects how well the outer skin barrier retains moisture. Gentle cleansers and humectants help support comfort."
+              />
+            </View>
+
+            <View style={styles.careItem}>
+              <View style={styles.prodHeader}>
+                <Text style={styles.careTitle}>Active Bio-Profile Context</Text>
+                <TertiaryButton label="Edit in Profile" onPress={() => setTab("profile")} />
+              </View>
+              <Text style={styles.careStep}>
+                Demographics:{" "}
+                {data.profile.age ? `${data.profile.age} yrs` : "Age not set"}
+                {data.profile.biologicalSex
+                  ? ` · ${data.profile.biologicalSex.replace(/_/g, " ")}`
+                  : ""}
+              </Text>
+              <Text style={styles.careStep}>
+                Baseline:{" "}
+                {category === "skin"
+                  ? `Skin: ${data.profile.skinType || "Not set"} · Sun: ${
+                      data.profile.sunExposure || "Not set"
+                    }`
+                  : `Scalp: ${data.profile.scalpType || "Not set"} · Texture: ${
+                      data.profile.hairTexture || "Not set"
+                    }`}
+              </Text>
+              <Text style={styles.careStep}>
+                Health &amp; Habits:{" "}
+                {data.profile.healthConditions && data.profile.healthConditions.length > 0
+                  ? data.profile.healthConditions.join(", ")
+                  : "No conditions listed"}
+                {data.profile.medications ? ` · Meds: ${data.profile.medications}` : ""}
+                {data.profile.allergies.length > 0
+                  ? ` · Allergies: ${data.profile.allergies.join(", ")}`
+                  : ""}
+              </Text>
+            </View>
 
             <View style={styles.consentRow}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.consentTitle}>Private photo journal consent</Text>
-                <Text style={styles.consentSub}>v{CONSENT_VERSION} · Turn off anytime.</Text>
+                <Text style={styles.consentSub}>v{CONSENT_VERSION} · Withdraw anytime.</Text>
               </View>
               <Switch
                 value={photoConsent}
                 onValueChange={(v) => toggleConsent("photo_journal", v)}
-                trackColor={{ false: C.tint, true: C.emerald }}
+                trackColor={{ false: "rgba(255,255,255,0.16)", true: C.teal }}
+                thumbColor={photoConsent ? C.lime : "#E5E7EB"}
               />
             </View>
 
@@ -520,13 +669,14 @@ export function AnalyzeTab({
                 <View style={{ flex: 1 }}>
                   <Text style={styles.consentTitle}>Optional AI photo observation</Text>
                   <Text style={styles.consentSub}>
-                    Only runs when you tap Review photo. Observations are non-diagnostic.
+                    Only runs when you tap Review photo. Non-diagnostic.
                   </Text>
                 </View>
                 <Switch
                   value={aiConsent}
                   onValueChange={(v) => toggleConsent("ai_photo_review", v)}
-                  trackColor={{ false: C.tint, true: C.emerald }}
+                  trackColor={{ false: "rgba(255,255,255,0.16)", true: C.teal }}
+                  thumbColor={aiConsent ? C.lime : "#E5E7EB"}
                 />
               </View>
             ) : null}
@@ -555,24 +705,73 @@ export function AnalyzeTab({
                 </View>
               </View>
             ) : (
-              <View style={styles.btnRow}>
-                <PrimaryButton
-                  label="Take photo"
-                  onPress={() => handlePickPhoto("camera")}
-                  style={{ flex: 1 }}
-                />
-                <SecondaryButton
-                  label="Choose image"
-                  onPress={() => handlePickPhoto("library")}
-                  style={{ flex: 1 }}
-                />
+              <View>
+                {Platform.OS === "web" ? (
+                  <View
+                    {...({
+                      onDragOver: (e: any) => {
+                        e.preventDefault();
+                        setDragActive(true);
+                      },
+                      onDragLeave: () => setDragActive(false),
+                      onDrop: (e: any) => {
+                        e.preventDefault();
+                        setDragActive(false);
+                        const file = e.dataTransfer?.files?.[0];
+                        if (!file || typeof FileReader === "undefined") return;
+                        const reader = new FileReader();
+                        reader.onload = () => {
+                          if (typeof reader.result !== "string") return;
+                          const check = validateUploadFile({ dataUrl: reader.result, kind: "photo" });
+                          if (!check.valid) {
+                            setUploadErr(check.error || "Invalid photo file.");
+                            return;
+                          }
+                          setUploadErr("");
+                          setPreviewUri(reader.result);
+                        };
+                        reader.readAsDataURL(file);
+                      },
+                    } as any)}
+                    style={{
+                      borderWidth: 1.5,
+                      borderStyle: "dashed",
+                      borderColor: dragActive ? C.lime : C.borderMint,
+                      backgroundColor: dragActive
+                        ? "rgba(215, 245, 165, 0.12)"
+                        : "rgba(165, 243, 209, 0.05)",
+                      borderRadius: Radius.md,
+                      padding: 14,
+                      alignItems: "center",
+                      marginBottom: 10,
+                    }}
+                  >
+                    <Text style={{ color: C.mint, fontFamily: Fonts.body, fontWeight: "600", fontSize: 12.5 }}>
+                      {dragActive
+                        ? "Drop image to preview"
+                        : "Drag & drop a photo here, or use the buttons below"}
+                    </Text>
+                  </View>
+                ) : null}
+                <View style={styles.btnRow}>
+                  <PrimaryButton
+                    label="Take photo"
+                    onPress={() => handlePickPhoto("camera")}
+                    style={{ flex: 1 }}
+                  />
+                  <SecondaryButton
+                    label="Choose image"
+                    onPress={() => handlePickPhoto("library")}
+                    style={{ flex: 1 }}
+                  />
+                </View>
               </View>
             )}
           </SectionCard>
 
           <SectionCard>
             <Text style={styles.cardTitle}>
-              {category === "skin" ? "Recommended skin care habits" : "Recommended scalp & hair habits"}
+              {category === "skin" ? "Personalized skincare habits" : "Personalized haircare & nutrition"}
             </Text>
             {relevantRoutines.slice(0, 2).map((r) => (
               <View key={r.id} style={styles.careItem}>
@@ -592,11 +791,69 @@ export function AnalyzeTab({
 
         <View style={isWebWide ? styles.col : undefined}>
           {comparePair.length === 2 ? (
-            <SectionCard tone="teal">
-              <Text style={styles.cardTitle}>Side-by-side comparison</Text>
+            <SectionCard tone="teal" tilt>
+              <Text style={styles.cardTitle}>Interactive Before / After Comparison</Text>
               <Text style={styles.consentSub}>
-                Lighting, distance, and camera angle affect how skin or hair appears.
+                Lighting, distance, and angle affect appearance even on the same day.
               </Text>
+              {signedUrls[comparePair[0].id] && signedUrls[comparePair[1].id] ? (
+                <View style={{ marginTop: 10, marginBottom: 10 }}>
+                  <View
+                    style={{
+                      width: "100%",
+                      height: 220,
+                      borderRadius: Radius.md,
+                      overflow: "hidden",
+                      position: "relative",
+                      borderWidth: 1,
+                      borderColor: C.borderMint,
+                    }}
+                  >
+                    <RNImage
+                      source={{ uri: signedUrls[comparePair[1].id] }}
+                      style={{ width: "100%", height: "100%", resizeMode: "cover" }}
+                    />
+                    <View
+                      style={{
+                        position: "absolute",
+                        top: 0,
+                        left: 0,
+                        bottom: 0,
+                        width: `${compareSplit}%`,
+                        overflow: "hidden",
+                        borderRightWidth: 2,
+                        borderRightColor: C.lime,
+                      }}
+                    >
+                      <RNImage
+                        source={{ uri: signedUrls[comparePair[0].id] }}
+                        style={{ width: "100%", height: "100%", resizeMode: "cover" }}
+                      />
+                    </View>
+                  </View>
+                  <View style={[styles.btnRow, { marginTop: 8, alignItems: "center" }]}>
+                    {[25, 50, 75].map((pct) => (
+                      <Chip
+                        key={pct}
+                        label={`${pct}%`}
+                        selected={compareSplit === pct}
+                        onPress={() => setCompareSplit(pct)}
+                      />
+                    ))}
+                    {Platform.OS === "web" ? (
+                      <input
+                        type="range"
+                        min={5}
+                        max={95}
+                        value={compareSplit}
+                        onChange={(e) => setCompareSplit(Number(e.target.value))}
+                        aria-label="Comparison split slider"
+                        style={{ flex: 1, accentColor: C.mint }}
+                      />
+                    ) : null}
+                  </View>
+                </View>
+              ) : null}
               <View style={styles.compareRow}>
                 {comparePair.map((p) => (
                   <View key={p.id} style={styles.compareCol}>
@@ -613,7 +870,12 @@ export function AnalyzeTab({
           ) : null}
 
           <SectionCard>
-            <Text style={styles.cardTitle}>Saved private entries ({items.length})</Text>
+            <Text style={styles.cardTitle}>Analysis &amp; Photo History ({items.length})</Text>
+            {aiLoading ? (
+              <View style={{ marginBottom: 12 }}>
+                <MolecularLoader label="Running non-diagnostic visual observation..." />
+              </View>
+            ) : null}
             {aiError ? (
               <View style={{ marginBottom: 10 }}>
                 <StatusBadge label={aiError} tone="coral" />
@@ -621,7 +883,7 @@ export function AnalyzeTab({
             ) : null}
             {items.length === 0 ? (
               <Text style={styles.copy}>
-                No private {category} photos saved yet. Photos are completely optional.
+                No private {category} entries saved yet. Photos are optional.
               </Text>
             ) : (
               items.map((entry) => {
@@ -629,7 +891,12 @@ export function AnalyzeTab({
                 return (
                   <View key={entry.id} style={styles.photoCard}>
                     {signedUrls[entry.id] ? (
-                      <RNImage source={{ uri: signedUrls[entry.id] }} style={styles.savedThumb} />
+                      <View style={{ position: "relative", overflow: "hidden", borderRadius: Radius.md }}>
+                        <RNImage source={{ uri: signedUrls[entry.id] }} style={styles.savedThumb} />
+                        {aiLoading && analyzingPhotoId === entry.id ? (
+                          <ScanningOverlay label="Scanning surface..." />
+                        ) : null}
+                      </View>
                     ) : (
                       <View style={styles.thumbPlaceholder}>
                         <Camera size={22} color={C.muted} />
@@ -639,11 +906,11 @@ export function AnalyzeTab({
                       {new Date(entry.capturedAt).toLocaleString()}
                     </Text>
                     {entry.aiObservation ? (
-                      <Text style={styles.aiObsText}>Observation: {entry.aiObservation}</Text>
+                      <Text style={styles.aiObsText}>AI Observation: {entry.aiObservation}</Text>
                     ) : null}
                     <View style={styles.photoActions}>
                       <Chip
-                        label={selectedForCompare ? "Selected to compare" : "Compare"}
+                        label={selectedForCompare ? "Selected" : "Compare"}
                         selected={selectedForCompare}
                         onPress={() =>
                           setCompareIds((prev) =>
@@ -655,7 +922,7 @@ export function AnalyzeTab({
                       />
                       {aiConsent ? (
                         <SecondaryButton
-                          label={aiLoading ? "Reviewing..." : "Review photo"}
+                          label={aiLoading ? "Analyzing..." : "Review photo"}
                           disabled={aiLoading}
                           onPress={() => handleOptionalAiObservation(entry)}
                         />
@@ -671,6 +938,61 @@ export function AnalyzeTab({
               })
             )}
           </SectionCard>
+
+          <SectionCard tilt delayMs={140}>
+            <View style={styles.rowHeader}>
+              <ShoppingBag size={18} color={C.lime} />
+              <Text style={styles.cardTitle}>
+                {category === "skin"
+                  ? "Recommended Skin Care — Buy Online"
+                  : "Recommended Hair & Scalp Care — Buy Online"}
+              </Text>
+            </View>
+            <View style={{ marginBottom: 10 }}>
+              <StatusBadge
+                label={
+                  latestObservation
+                    ? "Tailored to your latest AI analysis"
+                    : "Run Review photo to tailor to your analysis"
+                }
+                tone={latestObservation ? "teal" : "neutral"}
+              />
+            </View>
+            <Text style={styles.copy}>
+              Non-prescription care options matched to your {category} observations. Tap Amazon or
+              Flipkart to compare prices and buy online.
+            </Text>
+            {recommendedProducts.map((prod) => (
+              <View key={prod.id} style={styles.careItem}>
+                <View style={styles.rowHeader}>
+                  <ExternalLink size={14} color={C.mint} />
+                  <Text style={[styles.careTitle, { flex: 1 }]}>{prod.name}</Text>
+                </View>
+                <Text style={styles.careMeta}>{prod.matchedReason}</Text>
+                <Text style={styles.careStep}>{prod.bestFor}</Text>
+                <Text style={[styles.consentSub, { marginTop: 4, marginBottom: 8 }]}>
+                  Key ingredients: {prod.keyIngredients.join(", ")}
+                </Text>
+                {prod.allergyWarning ? (
+                  <View style={{ marginBottom: 8 }}>
+                    <StatusBadge label={prod.allergyWarning} tone="amber" />
+                  </View>
+                ) : null}
+                <View style={styles.btnRow}>
+                  <PrimaryButton
+                    label="Buy on Amazon"
+                    onPress={() => openShopLink(getAmazonSearchUrl(prod.searchQuery))}
+                    style={{ flex: 1 }}
+                  />
+                  <SecondaryButton
+                    label="Buy on Flipkart"
+                    onPress={() => openShopLink(getFlipkartSearchUrl(prod.searchQuery))}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+              </View>
+            ))}
+          </SectionCard>
         </View>
       </View>
     );
@@ -678,41 +1000,41 @@ export function AnalyzeTab({
 
   const renderGapAnalyzer = () => {
     const flaggedCount = data.products.filter(
-      (p) => checkProductCompatibility(p.ingredientList, data.profile.allergies).status === "possible_match"
+      (p) =>
+        checkProductCompatibility(p.ingredientList, data.profile.allergies).status ===
+        "possible_match"
     ).length;
 
-    const gaps: Array<{ title: string; detail: string; actionLabel: string; onAction: () => void }> =
+    const gaps: Array<{ title: string; detail: string; actionLabel?: string; onAction?: () => void }> =
       [];
     if (data.profile.allergies.length === 0) {
       gaps.push({
-        title: "Allergies not set",
-        detail: "Ingredient compatibility cannot flag potential allergens until you enter known allergies.",
+        title: "Allergy profile missing",
+        detail: "Ingredient compatibility cannot detect potential allergens until allergies are listed.",
         actionLabel: "Set allergies",
         onAction: () => setTab("profile"),
       });
     }
     if (coverage.loggedInWindow < 14) {
       gaps.push({
-        title: `Check-in coverage (${coverage.loggedInWindow}/14 pairs needed)`,
-        detail: "Log sleep and next-day symptoms for at least 14 paired days to evaluate patterns.",
+        title: `Insufficient check-in pairs (${pattern.totalPairs}/14)`,
+        detail: "Log sleep and next-day symptoms across at least 14 paired days to evaluate patterns.",
         actionLabel: "Log today",
         onAction: () => setTab("home"),
       });
     }
-    if (data.products.length === 0) {
+    if (data.labDocuments.length === 0) {
       gaps.push({
-        title: "No skincare or haircare products logged",
-        detail: "Add the products you currently use with their ingredient list to track reactions.",
-        actionLabel: "Add below",
-        onAction: () => {},
+        title: "No confirmed blood report biomarkers",
+        detail: "Optional lab values are missing; GLOWTICS will not estimate deficiencies.",
+        actionLabel: "Open Blood Report",
+        onAction: () => setSubTab("lab"),
       });
     }
     if (flaggedCount > 0) {
       gaps.push({
         title: `${flaggedCount} product(s) matched stated allergies`,
-        detail: "Check product labels carefully and pause use if irritation occurs.",
-        actionLabel: "Review below",
-        onAction: () => {},
+        detail: "Review labels carefully and patch-test before continuing use.",
       });
     }
 
@@ -721,30 +1043,42 @@ export function AnalyzeTab({
         <View style={isWebWide ? styles.col : undefined}>
           <SectionCard>
             <View style={styles.rowHeader}>
-              <Layers size={19} color={C.emerald} />
-              <Text style={styles.cardTitle}>Gap Analyzer</Text>
+              <Layers size={19} color={C.mint} />
+              <Text style={styles.cardTitle}>Bio-Intelligence Gap Analyzer</Text>
             </View>
             <Text style={styles.copy}>
-              Identifies missing records, routine coverage gaps, and potential ingredient-allergy
-              overlaps.
+              Clearly separates measured user records from missing information across habits,
+              products, nutrition, and labs.
             </Text>
+            <View style={{ marginBottom: 10 }}>
+              <TermTooltip
+                term="Synonym Matching"
+                explanation="Checks ingredient lists against known INCI aliases and common synonyms for your stated allergens, flagging possible matches for patch-testing."
+              />
+            </View>
 
             <HorizontalBar
-              label="28-day check-in coverage"
+              label="28-day check-in coverage (measured)"
               valueText={`${coverage.loggedInWindow}/28 days`}
               ratio={coverage.loggedInWindow / 28}
             />
             <HorizontalBar
-              label="Pattern readiness (14 paired days)"
+              label="Sleep/symptom pattern readiness"
               valueText={`${Math.min(14, pattern.totalPairs)}/14 pairs`}
               ratio={pattern.totalPairs / 14}
-              color={pattern.qualified ? C.green : C.emeraldLight}
+              color={pattern.qualified ? C.lime : C.teal}
             />
             <HorizontalBar
-              label="Allergy & diet setup"
-              valueText={data.profile.allergies.length > 0 ? "Configured" : "Missing allergies"}
-              ratio={data.profile.allergies.length > 0 ? 1 : 0.35}
-              color={data.profile.allergies.length > 0 ? C.emerald : C.amber}
+              label="Allergy & compatibility baseline"
+              valueText={data.profile.allergies.length > 0 ? "Configured" : "Not set"}
+              ratio={data.profile.allergies.length > 0 ? 1 : 0.25}
+              color={data.profile.allergies.length > 0 ? C.mint : C.amber}
+            />
+            <HorizontalBar
+              label="Confirmed lab biomarkers"
+              valueText={`${data.labDocuments.length} verified`}
+              ratio={data.labDocuments.length > 0 ? 1 : 0.15}
+              color={data.labDocuments.length > 0 ? C.mint : C.amber}
             />
 
             {gaps.map((g, i) => (
@@ -753,7 +1087,7 @@ export function AnalyzeTab({
                   <Text style={styles.gapTitle}>{g.title}</Text>
                   <Text style={styles.gapDetail}>{g.detail}</Text>
                 </View>
-                {g.actionLabel !== "Add below" && g.actionLabel !== "Review below" ? (
+                {g.actionLabel && g.onAction ? (
                   <TertiaryButton label={g.actionLabel} onPress={g.onAction} />
                 ) : null}
               </View>
@@ -762,8 +1096,8 @@ export function AnalyzeTab({
 
           <SectionCard>
             <View style={styles.rowHeader}>
-              <Package size={19} color={C.emerald} />
-              <Text style={styles.cardTitle}>Log product & ingredients</Text>
+              <Package size={19} color={C.teal} />
+              <Text style={styles.cardTitle}>Log product &amp; ingredients</Text>
             </View>
             {prodErr ? (
               <View style={{ marginBottom: 10 }}>
@@ -810,11 +1144,11 @@ export function AnalyzeTab({
 
         <View style={isWebWide ? styles.col : undefined}>
           <SectionCard>
-            <Text style={styles.cardTitle}>Compatibility & reaction log ({data.products.length})</Text>
+            <Text style={styles.cardTitle}>Compatibility &amp; reaction log ({data.products.length})</Text>
             {data.products.length === 0 ? (
               <Text style={styles.copy}>
-                No products logged yet. Add a product on the left to check ingredients against your
-                stated allergies.
+                No products logged yet. Add a product to check ingredients against your stated
+                allergies.
               </Text>
             ) : (
               data.products.map((prod) => {
@@ -866,16 +1200,12 @@ export function AnalyzeTab({
 
   const renderAssistant = () => (
     <View style={isWebWide ? styles.twoCol : undefined}>
-      <View style={isWebWide ? { flex: 1.3 } : undefined}>
+      <View style={isWebWide ? { flex: 1.35 } : undefined}>
         <SectionCard>
           <View style={styles.rowHeader}>
-            <MessageSquare size={19} color={C.emerald} />
-            <Text style={styles.cardTitle}>AI Intelligence Assistant</Text>
+            <MessageSquare size={19} color={C.mint} />
+            <Text style={styles.cardTitle}>GLOWTICS AI Assistant</Text>
           </View>
-          <Text style={styles.copy}>
-            Grounded in your saved check-ins, allergy settings, and reviewed catalog. Does not
-            diagnose, prescribe, or invent scores.
-          </Text>
 
           <View style={styles.chatThread}>
             {chatMessages.map((msg) => (
@@ -887,23 +1217,38 @@ export function AnalyzeTab({
                 ]}
               >
                 <Text
-                  style={[
-                    styles.chatText,
-                    msg.role === "user" ? styles.chatTextUser : null,
-                  ]}
+                  style={[styles.chatText, msg.role === "user" ? styles.chatTextUser : null]}
                 >
                   {msg.text}
                 </Text>
                 {msg.source ? <Text style={styles.chatSource}>Source: {msg.source}</Text> : null}
+                {msg.role === "assistant" && msg.prompt ? (
+                  <View style={styles.msgActions}>
+                    <TertiaryButton
+                      label={copiedId === msg.id ? "Copied" : "Copy"}
+                      onPress={() => handleCopyMessage(msg)}
+                    />
+                    <TertiaryButton
+                      label="Regenerate"
+                      onPress={() => answerAssistantQuery(msg.prompt!, true)}
+                    />
+                  </View>
+                ) : null}
               </View>
             ))}
+            {assistantTyping ? (
+              <View style={[styles.chatBubble, styles.chatBubbleAssistant, { gap: 8 }]}>
+                <AiThinkingDots />
+                <SkeletonBlock height={12} width="70%" />
+              </View>
+            ) : null}
           </View>
 
           <View style={styles.chatComposer}>
             <TextInput
               value={chatInput}
               onChangeText={setChatInput}
-              placeholder="Ask about your sleep pattern, allergies, routines, or meals..."
+              placeholder="Ask GLOWTICS AI about your skin, hair, blood report, or nutrition..."
               placeholderTextColor={C.muted}
               style={styles.chatInput}
               onSubmitEditing={() => answerAssistantQuery(chatInput)}
@@ -917,17 +1262,18 @@ export function AnalyzeTab({
         </SectionCard>
       </View>
 
-      <View style={isWebWide ? { flex: 0.7 } : undefined}>
+      <View style={isWebWide ? { flex: 0.65 } : undefined}>
         <SectionCard>
           <View style={styles.rowHeader}>
-            <Send size={16} color={C.emerald} />
-            <Text style={styles.cardTitle}>Suggested questions</Text>
+            <Send size={16} color={C.mint} />
+            <Text style={styles.cardTitle}>Suggested Prompts</Text>
           </View>
           {[
-            "What do my last 28 days of sleep and symptoms show?",
-            "Do my logged products match any allergies?",
-            "Which routine steps fit my goals?",
-            "What meal ideas match my dietary preferences?",
+            "Analyze my skin health",
+            "Explain my blood report",
+            "Suggest a balanced nutrition plan",
+            "Help me understand my hair health",
+            "Explain nutritional deficiencies",
           ].map((prompt) => (
             <SecondaryButton
               key={prompt}
@@ -936,6 +1282,11 @@ export function AnalyzeTab({
               style={{ marginBottom: 8, alignItems: "flex-start" }}
             />
           ))}
+          <View style={styles.msgActions}>
+            <Copy size={12} color={C.muted} />
+            <RefreshCw size={12} color={C.muted} />
+            <Text style={styles.consentSub}>Copy or regenerate any response</Text>
+          </View>
         </SectionCard>
       </View>
     </View>
@@ -949,18 +1300,20 @@ export function AnalyzeTab({
           <Text style={styles.cardTitle}>Blood Report Intelligence (Prototype)</Text>
         </View>
         <Text style={styles.copy}>
-          Disabled by default. Organizes user-confirmed values, units, report dates, and printed
-          laboratory ranges only — never infers a diagnosis, deficiency, cause, or supplement dose.
+          Disabled by default. Extracts and stores user-confirmed values, units, report dates, and
+          printed laboratory reference ranges only — never fabricates biomarkers or infers medical
+          diagnoses.
         </Text>
         <View style={styles.consentRow}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.consentTitle}>Enable lab organizer prototype</Text>
-            <Text style={styles.consentSub}>Opt-in only for personal record keeping.</Text>
+            <Text style={styles.consentTitle}>Enable Blood Report Intelligence</Text>
+            <Text style={styles.consentSub}>Opt-in for personal biomarker tracking.</Text>
           </View>
           <Switch
             value={labEnabled}
             onValueChange={(v) => toggleConsent("lab_prototype", v)}
-            trackColor={{ false: C.tint, true: C.emerald }}
+            trackColor={{ false: "rgba(255,255,255,0.16)", true: C.teal }}
+            thumbColor={labEnabled ? C.lime : "#E5E7EB"}
           />
         </View>
       </SectionCard>
@@ -970,8 +1323,8 @@ export function AnalyzeTab({
           <View style={isWebWide ? styles.col : undefined}>
             <SectionCard>
               <View style={styles.rowHeader}>
-                <FileText size={18} color={C.emerald} />
-                <Text style={styles.cardTitle}>Extract draft or enter manually</Text>
+                <FileText size={18} color={C.mint} />
+                <Text style={styles.cardTitle}>Upload Lab PDF / Image or Enter Manually</Text>
               </View>
               {labStatusMsg ? (
                 <View style={{ marginBottom: 10 }}>
@@ -979,14 +1332,25 @@ export function AnalyzeTab({
                 </View>
               ) : null}
               <SecondaryButton
-                label={extractingLab ? "Extracting draft..." : "Upload test lab PDF for draft"}
+                label={extractingLab ? "Processing lab document..." : "Upload Blood Report (PDF / Image)"}
                 disabled={extractingLab}
                 onPress={handleExtractLabFile}
                 style={{ marginBottom: 14 }}
               />
+              {extractingLab ? (
+                <View style={{ marginBottom: 14 }}>
+                  <DnaHelixLoader label="Extracting printed biomarkers..." />
+                </View>
+              ) : null}
+              <View style={{ marginBottom: 10 }}>
+                <TermTooltip
+                  term="Ferritin & Reference Ranges"
+                  explanation="Lab reference ranges vary by laboratory method and demographic. GLOWTICS displays only values you verify and never invents missing analytes."
+                />
+              </View>
               {labDrafts.map((draft, idx) => (
                 <View key={idx} style={styles.draftBox}>
-                  <StatusBadge label="Unconfirmed draft — verify decimals & units" tone="amber" />
+                  <StatusBadge label="Unconfirmed OCR draft — verify decimals & units" tone="amber" />
                   <FieldInput
                     label="Analyte"
                     value={draft.analyte || ""}
@@ -997,7 +1361,7 @@ export function AnalyzeTab({
                   <View style={styles.inputRow}>
                     <View style={{ flex: 1 }}>
                       <FieldInput
-                        label="Value"
+                        label="Measured value"
                         value={draft.value || ""}
                         onChangeText={(t) =>
                           setLabDrafts((p) => p.map((d, i) => (i === idx ? { ...d, value: t } : d)))
@@ -1039,7 +1403,7 @@ export function AnalyzeTab({
               ))}
 
               <FieldInput
-                label="Analyte name"
+                label="Biomarker / Analyte"
                 value={labAnalyte}
                 onChangeText={setLabAnalyte}
                 placeholder="e.g., Ferritin"
@@ -1048,7 +1412,7 @@ export function AnalyzeTab({
               <View style={styles.inputRow}>
                 <View style={{ flex: 1 }}>
                   <FieldInput
-                    label="Exact value"
+                    label="Measured value"
                     value={labValue}
                     onChangeText={setLabValue}
                     placeholder="e.g., 24.5"
@@ -1083,43 +1447,92 @@ export function AnalyzeTab({
                   />
                 </View>
               </View>
-              <PrimaryButton label="Confirm & save lab entry" onPress={() => handleConfirmLabRow()} />
+              <PrimaryButton label="Confirm & save biomarker" onPress={() => handleConfirmLabRow()} />
             </SectionCard>
           </View>
 
           <View style={isWebWide ? styles.col : undefined}>
             <SectionCard>
-              <Text style={styles.cardTitle}>Confirmed biomarker table ({data.labDocuments.length})</Text>
+              <Text style={styles.cardTitle}>Biomarker Dashboard ({data.labDocuments.length})</Text>
               {data.labDocuments.length === 0 ? (
                 <Text style={styles.copy}>
-                  No confirmed lab values yet. Every row requires your confirmation before appearing
-                  here.
+                  No confirmed biomarkers yet. Extracted values require your confirmation before
+                  appearing here.
                 </Text>
               ) : (
                 data.labDocuments.map((doc) => (
                   <View key={doc.id} style={styles.labRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.prodTitle}>
-                        {doc.analyte} — {doc.value} {doc.unit}
-                      </Text>
-                      <Text style={styles.photoDate}>
-                        Date: {doc.reportDate || "—"} · Range: {doc.printedRange || "Not entered"}
-                      </Text>
+                    <View style={styles.prodHeader}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.prodTitle}>
+                          {doc.analyte} — {doc.value} {doc.unit}
+                        </Text>
+                        <Text style={styles.photoDate}>
+                          Date: {doc.reportDate || "—"} · Printed range:{" "}
+                          {doc.printedRange || "Not entered"}
+                        </Text>
+                      </View>
+                      <TertiaryButton
+                        label="Delete"
+                        danger
+                        onPress={async () => {
+                          await deleteRemoteLabEntry(doc.id).catch(() => {});
+                          update((d) => {
+                            d.labDocuments = d.labDocuments.filter((x) => x.id !== doc.id);
+                          });
+                        }}
+                      />
                     </View>
-                    <TertiaryButton
-                      label="Delete"
-                      danger
-                      onPress={async () => {
-                        await deleteRemoteLabEntry(doc.id).catch(() => {});
-                        update((d) => {
-                          d.labDocuments = d.labDocuments.filter((x) => x.id !== doc.id);
-                        });
-                      }}
+                    <HorizontalBar
+                      label="User-confirmed lab entry"
+                      valueText={`${doc.value} ${doc.unit}`}
+                      ratio={0.75}
+                      color={C.teal}
                     />
                   </View>
                 ))
               )}
             </SectionCard>
+
+            {data.labDocuments.length > 0 ? (
+              <SectionCard tone="teal" tilt delayMs={120}>
+                <View style={styles.rowHeader}>
+                  <Sparkles size={18} color={C.lime} />
+                  <Text style={styles.cardTitle}>
+                    Internal Cause → Skin &amp; Hair Care Insights
+                  </Text>
+                </View>
+                <Text style={styles.copy}>
+                  Educational explanation of how your confirmed blood biomarkers can connect
+                  internally to skin and hair behavior. Discuss clinical diagnosis with a doctor.
+                </Text>
+                {buildBiomarkerSkinHairInsights(data.labDocuments).map((item) => (
+                  <View key={`insight-${item.id}`} style={styles.careItem}>
+                    <View style={[styles.prodHeader, { marginBottom: 6 }]}>
+                      <Text style={[styles.careTitle, { flex: 1 }]}>
+                        {item.analyte} ({item.valueText})
+                      </Text>
+                      <StatusBadge
+                        label={item.rangeStatusLabel}
+                        tone={
+                          item.rangeStatus === "outside_printed"
+                            ? "amber"
+                            : item.rangeStatus === "within_printed"
+                            ? "teal"
+                            : "neutral"
+                        }
+                      />
+                    </View>
+                    <Text style={styles.careStep}>
+                      <Text style={{ fontWeight: "700", color: C.mint }}>Internal mechanism: </Text>
+                      {item.internalCause}
+                    </Text>
+                    <Text style={[styles.careStep, { marginTop: 4 }]}>{item.skinImpact}</Text>
+                    <Text style={[styles.careStep, { marginTop: 4 }]}>{item.hairImpact}</Text>
+                  </View>
+                ))}
+              </SectionCard>
+            ) : null}
           </View>
         </View>
       ) : null}
@@ -1128,21 +1541,21 @@ export function AnalyzeTab({
 
   return (
     <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-      <Text style={styles.title}>Intelligence Hub</Text>
+      <Text style={styles.title}>Bio-Intelligence Studio</Text>
       <Text style={styles.subtitle}>
-        Skin &amp; hair journals, gap analyzer, grounded AI assistant, and opt-in lab organizer.
+        Skin, hair, blood report analytics, gap analyzer, and GLOWTICS AI assistant.
       </Text>
 
       <View style={styles.tabRow}>
         <Chip label="Skin" selected={subTab === "skin"} onPress={() => setSubTab("skin")} />
         <Chip label="Hair" selected={subTab === "hair"} onPress={() => setSubTab("hair")} />
+        <Chip label="Blood Report" selected={subTab === "lab"} onPress={() => setSubTab("lab")} />
         <Chip label="Gap Analyzer" selected={subTab === "gaps"} onPress={() => setSubTab("gaps")} />
         <Chip
           label="AI Assistant"
           selected={subTab === "assistant"}
           onPress={() => setSubTab("assistant")}
         />
-        <Chip label="Blood Lab" selected={subTab === "lab"} onPress={() => setSubTab("lab")} />
       </View>
 
       {subTab === "skin" ? renderPhotoIntelligence("skin") : null}
@@ -1163,14 +1576,15 @@ export function AnalyzeTab({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (C: ThemePalette) =>
+  StyleSheet.create({
   container: {
     padding: Space.sm,
     paddingBottom: Space.lg,
   },
   title: {
     fontSize: 28,
-    fontWeight: "800",
+    fontWeight: "700",
     color: C.dark,
     fontFamily: Fonts.display,
   },
@@ -1218,7 +1632,7 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 12,
     borderRadius: Radius.md,
-    backgroundColor: C.bg,
+    backgroundColor: "rgba(255,255,255,0.04)",
     borderWidth: 1,
     borderColor: C.border,
     marginBottom: 10,
@@ -1262,7 +1676,7 @@ const styles = StyleSheet.create({
   careMeta: {
     fontSize: 12,
     fontWeight: "600",
-    color: C.emerald,
+    color: C.mint,
     marginBottom: 6,
   },
   careStep: {
@@ -1275,7 +1689,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: C.border,
-    backgroundColor: C.bg,
+    backgroundColor: "rgba(255,255,255,0.04)",
     marginBottom: 12,
   },
   savedThumb: {
@@ -1301,8 +1715,8 @@ const styles = StyleSheet.create({
   },
   aiObsText: {
     fontSize: 13,
-    color: C.body,
-    backgroundColor: C.mintSoft,
+    color: C.mint,
+    backgroundColor: "rgba(165, 243, 209, 0.12)",
     padding: 8,
     borderRadius: Radius.md,
     marginBottom: 8,
@@ -1379,17 +1793,19 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   chatBubble: {
-    padding: 12,
+    padding: 13,
     borderRadius: Radius.md,
     maxWidth: "92%",
   },
   chatBubbleUser: {
     alignSelf: "flex-end",
-    backgroundColor: C.emerald,
+    backgroundColor: C.darkEmerald,
+    borderWidth: 1,
+    borderColor: C.borderMint,
   },
   chatBubbleAssistant: {
     alignSelf: "flex-start",
-    backgroundColor: C.bg,
+    backgroundColor: "rgba(255,255,255,0.06)",
     borderWidth: 1,
     borderColor: C.border,
   },
@@ -1399,13 +1815,20 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   chatTextUser: {
-    color: "#FFFFFF",
+    color: C.mint,
+    fontWeight: "600",
   },
   chatSource: {
     fontSize: 11,
     color: C.muted,
     marginTop: 6,
     fontWeight: "600",
+  },
+  msgActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginTop: 4,
   },
   chatComposer: {
     flexDirection: "row",
@@ -1414,12 +1837,12 @@ const styles = StyleSheet.create({
   },
   chatInput: {
     flex: 1,
-    minHeight: 44,
-    backgroundColor: C.surface,
+    minHeight: 46,
+    backgroundColor: "rgba(7, 27, 25, 0.72)",
     borderWidth: 1,
     borderColor: C.borderStrong,
     borderRadius: Radius.md,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     fontSize: 14,
     color: C.dark,
   },
@@ -1432,14 +1855,11 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     backgroundColor: C.amberTint,
     borderWidth: 1,
-    borderColor: "rgba(180, 83, 9, 0.25)",
+    borderColor: "rgba(252, 211, 77, 0.25)",
     marginBottom: 14,
     gap: 8,
   },
   labRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
     paddingVertical: 10,
     borderBottomWidth: 1,
     borderBottomColor: C.border,
@@ -1455,4 +1875,4 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: C.muted,
   },
-});
+  });

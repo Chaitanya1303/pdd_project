@@ -105,21 +105,18 @@ export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
         {[0, 1, 2].map((idx) => (
           <View
             key={idx}
-            style={[
-              styles.stepSegment,
-              idx <= step ? styles.stepSegmentActive : null,
-            ]}
+            style={[styles.stepSegment, idx <= step ? styles.stepSegmentActive : null]}
           />
         ))}
       </View>
-      <Text style={styles.stepLabel}>Step {step + 1} of 3</Text>
+      <Text style={styles.stepLabel}>STEP {step + 1} OF 3</Text>
 
       {step === 0 ? (
         <View>
-          <Text style={styles.cardTitle}>Personalize your wellness workspace</Text>
+          <Text style={styles.cardTitle}>Configure your bio-intelligence focus</Text>
           <Text style={styles.subtitle}>
-            Select what matters to you right now. Glowtics tracks patterns and observations — never
-            invented scores or medical claims.
+            Select optional goals to personalize your workspace. GlowTics tracks real records and
+            observations — never invented scores.
           </Text>
 
           <Text style={styles.sectionLabel}>Primary goals (optional)</Text>
@@ -143,10 +140,10 @@ export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
 
       {step === 1 ? (
         <View>
-          <Text style={styles.cardTitle}>Focus areas, diet & allergies</Text>
+          <Text style={styles.cardTitle}>Concerns, diet &amp; allergies</Text>
           <Text style={styles.subtitle}>
             Every sensitive field is optional. You can skip anything and still use daily check-ins,
-            routines, and nutrition ideas.
+            routines, and nutrition intelligence.
           </Text>
 
           <Text style={styles.sectionLabel}>Skin or hair focus (optional)</Text>
@@ -194,11 +191,11 @@ export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
       {step === 2 ? (
         <View>
           <View style={styles.privacyHeader}>
-            <ShieldCheck size={20} color={C.emerald} />
-            <Text style={styles.cardTitle}>Privacy & optional photo consent</Text>
+            <ShieldCheck size={20} color={C.mint} />
+            <Text style={styles.cardTitle}>Privacy &amp; photo consent</Text>
           </View>
           <Text style={styles.subtitle}>
-            Photos and lab documents are optional. Saved photos stay in private per-user storage and
+            Photos and lab uploads are optional. Saved photos stay in private per-user storage and
             you can delete them or withdraw consent anytime.
           </Text>
 
@@ -215,8 +212,8 @@ export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
                 setPhotoConsent(val);
                 if (!val) setAiConsent(false);
               }}
-              trackColor={{ false: C.tint, true: C.emerald }}
-              accessibilityLabel="Allow private photo journal"
+              trackColor={{ false: "rgba(255,255,255,0.16)", true: C.teal }}
+              thumbColor={photoConsent ? C.lime : "#E5E7EB"}
             />
           </View>
 
@@ -224,22 +221,22 @@ export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
             <View style={styles.toggleText}>
               <Text style={styles.toggleTitle}>Optional AI Photo Observations</Text>
               <Text style={styles.toggleDesc}>
-                Only sends a photo for non-diagnostic observation when you explicitly tap Review.
+                Only sends a photo for non-diagnostic observation when you tap Review photo.
               </Text>
             </View>
             <Switch
               value={aiConsent}
               disabled={!photoConsent}
               onValueChange={setAiConsent}
-              trackColor={{ false: C.tint, true: C.emerald }}
-              accessibilityLabel="Allow optional AI photo observation"
+              trackColor={{ false: "rgba(255,255,255,0.16)", true: C.teal }}
+              thumbColor={aiConsent ? C.lime : "#E5E7EB"}
             />
           </View>
 
           <View style={styles.footerRow}>
             <SecondaryButton label="Back" onPress={() => setStep(1)} />
             <PrimaryButton
-              label="Enter GlowTics"
+              label="Launch GLOWTICS"
               onPress={() => finishOnboarding(false)}
               style={{ flex: 1 }}
             />
@@ -265,53 +262,53 @@ export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
         {isWebDesktop ? (
           <View style={styles.heroCol}>
             <View style={styles.brandRow}>
-              <RNImage source={logoGlow} style={styles.logoLarge} />
-              <Text style={styles.brandTextLarge}>
-                Glow<Text style={{ color: C.emerald }}>Tics</Text>
-              </Text>
+              <View style={styles.logoHalo}>
+                <RNImage source={logoGlow} style={styles.logoLarge} />
+              </View>
+              <Text style={styles.brandTextLarge}>GLOWTICS</Text>
             </View>
             <View style={styles.eyebrow}>
-              <Sparkles size={14} color={C.emerald} />
-              <Text style={styles.eyebrowText}>Skin, Hair &amp; Nutrition Intelligence</Text>
+              <Sparkles size={14} color={C.lime} />
+              <Text style={styles.eyebrowText}>AI-Powered Bio-Intelligence Platform</Text>
             </View>
             <Text style={styles.heroHeadline}>
-              Evidence-informed clarity for your skin, hair, and daily habits.
+              Spatial clarity for your skin, hair, and nutritional health.
             </Text>
             <Text style={styles.heroBody}>
-              A calm, scientific personal health workspace combining daily check-ins, product
+              A next-generation personal bio-intelligence workspace combining daily check-ins,
               ingredient compatibility, explainable 28-day trends, and private photo journaling.
             </Text>
 
             <View style={styles.pillarGrid}>
               <View style={styles.pillarCard}>
-                <Activity size={18} color={C.emerald} />
-                <Text style={styles.pillarTitle}>Explainable Trends</Text>
+                <Activity size={18} color={C.mint} />
+                <Text style={styles.pillarTitle}>Explainable Signals</Text>
                 <Text style={styles.pillarDesc}>
-                  28-day paired observations with exact counts and zero invented scores.
+                  28-day paired observations with exact counts and zero fabricated scores.
                 </Text>
               </View>
               <View style={styles.pillarCard}>
-                <Layers size={18} color={C.emerald} />
+                <Layers size={18} color={C.teal} />
                 <Text style={styles.pillarTitle}>Gap Analyzer</Text>
                 <Text style={styles.pillarDesc}>
-                  Spot ingredient allergy overlaps, routine gaps, and meal preferences.
+                  Detect allergy overlaps, routine gaps, and missing lab records.
                 </Text>
               </View>
               <View style={styles.pillarCard}>
-                <Lock size={18} color={C.emerald} />
-                <Text style={styles.pillarTitle}>Private by Design</Text>
+                <Lock size={18} color={C.lime} />
+                <Text style={styles.pillarTitle}>Private Vault</Text>
                 <Text style={styles.pillarDesc}>
-                  Per-user Supabase RLS, explicit consents, JSON export, and full deletion.
+                  Per-user Supabase RLS, explicit consents, JSON export, and deletion.
                 </Text>
               </View>
             </View>
           </View>
         ) : (
           <View style={styles.brandRowMobile}>
-            <RNImage source={logoGlow} style={styles.logo} />
-            <Text style={styles.brandText}>
-              Glow<Text style={{ color: C.emerald }}>Tics</Text>
-            </Text>
+            <View style={styles.logoHalo}>
+              <RNImage source={logoGlow} style={styles.logo} />
+            </View>
+            <Text style={styles.brandText}>GLOWTICS</Text>
           </View>
         )}
 
@@ -324,7 +321,7 @@ export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: C.bg,
+    backgroundColor: "transparent",
   },
   content: {
     flexGrow: 1,
@@ -366,25 +363,37 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: Space.sm,
   },
+  logoHalo: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: "rgba(165, 243, 209, 0.14)",
+    borderWidth: 1,
+    borderColor: C.borderMint,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   logo: {
-    width: 32,
-    height: 32,
+    width: 24,
+    height: 24,
     resizeMode: "contain",
   },
   logoLarge: {
-    width: 40,
-    height: 40,
+    width: 26,
+    height: 26,
     resizeMode: "contain",
   },
   brandText: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "800",
+    letterSpacing: 1.4,
     color: C.dark,
     fontFamily: Fonts.display,
   },
   brandTextLarge: {
-    fontSize: 26,
+    fontSize: 22,
     fontWeight: "800",
+    letterSpacing: 1.6,
     color: C.dark,
     fontFamily: Fonts.display,
   },
@@ -393,9 +402,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     alignSelf: "flex-start",
-    backgroundColor: C.mintSoft,
+    backgroundColor: "rgba(165, 243, 209, 0.12)",
     borderWidth: 1,
-    borderColor: "rgba(6, 95, 70, 0.16)",
+    borderColor: C.borderMint,
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: Radius.pill,
@@ -404,20 +413,20 @@ const styles = StyleSheet.create({
   eyebrowText: {
     fontSize: 12,
     fontWeight: "700",
-    color: C.emerald,
+    color: C.mint,
   },
   heroHeadline: {
-    fontSize: 38,
-    fontWeight: "800",
+    fontSize: 40,
+    fontWeight: "700",
     color: C.dark,
-    lineHeight: 46,
+    lineHeight: 48,
     letterSpacing: -0.6,
     fontFamily: Fonts.display,
     marginBottom: 14,
   },
   heroBody: {
     fontSize: 16,
-    color: C.body,
+    color: C.muted,
     lineHeight: 25,
     marginBottom: 28,
   },
@@ -454,15 +463,16 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 4,
     borderRadius: 999,
-    backgroundColor: C.tint,
+    backgroundColor: "rgba(255,255,255,0.12)",
   },
   stepSegmentActive: {
-    backgroundColor: C.emerald,
+    backgroundColor: C.mint,
   },
   stepLabel: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "700",
-    color: C.emerald,
+    letterSpacing: 1,
+    color: C.mint,
     marginBottom: 8,
   },
   privacyHeader: {
@@ -471,7 +481,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   cardTitle: {
-    fontSize: 22,
+    fontSize: 21,
     fontWeight: "700",
     color: C.dark,
     fontFamily: Fonts.display,
@@ -504,7 +514,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     fontSize: 14,
     color: C.dark,
-    backgroundColor: C.surface,
+    backgroundColor: "rgba(7, 27, 25, 0.65)",
     marginBottom: Space.sm,
   },
   toggleCard: {
@@ -513,7 +523,7 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 12,
     borderRadius: Radius.md,
-    backgroundColor: C.bg,
+    backgroundColor: "rgba(255,255,255,0.04)",
     borderWidth: 1,
     borderColor: C.border,
     marginBottom: 12,

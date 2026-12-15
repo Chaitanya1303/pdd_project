@@ -39,6 +39,16 @@ export interface ReminderSettings {
 export interface WellnessProfile {
   name: string;
   memberSince: string;
+  age?: number | null;
+  biologicalSex?: "female" | "male" | "other" | "prefer_not_to_say" | "";
+  skinType?: "oily" | "dry" | "combination" | "normal" | "sensitive" | "";
+  scalpType?: "oily" | "dry" | "balanced" | "flaky_sensitive" | "";
+  hairTexture?: "straight" | "wavy" | "curly" | "coily" | "";
+  healthConditions?: string[];
+  medications?: string;
+  currentProductsNote?: string;
+  sunExposure?: "low" | "moderate" | "high" | "";
+  profileSetupCompleted?: boolean;
   goals: GoalId[];
   concerns: ConcernId[];
   allergies: string[];

@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from "react";
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { BarChart2, Info, Sparkles } from "lucide-react-native";
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { BarChart2, Calendar, Info, Sparkles } from "lucide-react-native";
 import { useApp } from "../../context/AppContext";
+import { useTheme, useThemedStyles } from "../../context/ThemeContext";
 import {
   addCalendarDays,
   analyzeSleepSymptomPattern,
@@ -10,8 +11,9 @@ import {
   formatLocalDate,
 } from "../../domain/rulesEngine";
 import { deleteRemoteCheckIn, saveRemoteInsightDismissal } from "../../services/api";
-import { C, Fonts, Radius, Space } from "../../theme/tokens";
+import { Fonts, Radius, Space, type ThemePalette } from "../../theme/tokens";
 import { showAlert } from "../../utils/mediaPicker";
+import { TermTooltip } from "../ui/BioLoaders";
 import { MetricRing, TrendLineChart } from "../ui/Charts";
 import {
   Chip,
@@ -23,6 +25,8 @@ import {
 
 export function ReportsTab() {
   const { data, update, setTab } = useApp();
+  const { palette: C } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const { width } = useWindowDimensions();
   const isWide = width >= 780;
 
@@ -31,6 +35,7 @@ export function ReportsTab() {
   const [chartMetric, setChartMetric] = useState<"sleepHours" | "symptomRating">("sleepHours");
   const [showRollingMean, setShowRollingMean] = useState(false);
   const [expandedRules, setExpandedRules] = useState(false);
+  const [selectedCalendarDate, setSelectedCalendarDate] = useState<string | null>(null);
 
   const today = formatLocalDate();
   const realCheckIns = useMemo(
@@ -132,8 +137,82 @@ export function ReportsTab() {
 
       <View style={isWide ? styles.twoCol : undefined}>
         <View style={isWide ? styles.col : undefined}>
+          {/* 28-Day Interactive Check-In Calendar */}
+          <SectionCard tilt delayMs={60}>
+            <View style={styles.cardTitleRow}>
+              <Calendar size={18} color={C.mint} />
+              <Text style={styles.cardTitle}>28-Day Bio-Log Calendar</Text>
+            </View>
+            <Text style={styles.chartMeta}>
+              Tap any day to inspect recorded check-in values (unlogged days remain blank).
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
+              {Array.from({ length: 28 }, (_, i) => addCalendarDays(today, i - 27)).map((d) => {
+                const entry = realCheckIns.find((c) => c.localDate === d);
+                const selected = selectedCalendarDate === d;
+                return (
+                  <Pressable
+                    key={d}
+                    onPress={() => setSelectedCalendarDate(selected ? null : d)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Inspect ${d}`}
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 10,
+                      alignItems: "center",
+                      justifyContent: "center",
+                      backgroundColor: entry
+                        ? "rgba(165, 243, 209, 0.16)"
+                        : "rgba(255, 255, 255, 0.04)",
+                      borderWidth: 1,
+                      borderColor: selected
+                        ? C.lime
+                        : entry
+                        ? "rgba(165, 243, 209, 0.35)"
+                        : C.border,
+                    }}
+                  >
+                    <Text
+                      style={{
+                        color: entry ? C.mint : C.muted,
+                        fontFamily: Fonts.body,
+                        fontWeight: "600",
+                        fontSize: 11,
+                      }}
+                    >
+                      {d.slice(8)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            {selectedCalendarDate ? (
+              <View style={[styles.ruleBox, { marginTop: 10 }]}>
+                {(() => {
+                  const found = realCheckIns.find((c) => c.localDate === selectedCalendarDate);
+                  if (!found) {
+                    return (
+                      <Text style={styles.ruleText}>
+                        {selectedCalendarDate}: No check-in logged.
+                      </Text>
+                    );
+                  }
+                  return (
+                    <Text style={styles.ruleText}>
+                      {found.localDate} · Sleep {found.sleepHours ?? "—"}h · Water{" "}
+                      {found.waterGlasses ?? "—"} · Stress {found.stressLevel ?? "—"}/5 · Symptom{" "}
+                      {found.symptomRating ?? "—"}/3
+                      {found.notes ? ` · "${found.notes}"` : ""}
+                    </Text>
+                  );
+                })()}
+              </View>
+            ) : null}
+          </SectionCard>
+
           {/* Visual Trend Chart */}
-          <SectionCard>
+          <SectionCard tilt delayMs={120}>
             <View style={styles.chartHeader}>
               <View style={{ flex: 1 }}>
                 <Text style={styles.cardTitle}>
@@ -169,6 +248,12 @@ export function ReportsTab() {
                 label={showRollingMean ? "7d rolling mean" : "Daily values"}
                 selected={showRollingMean}
                 onPress={() => setShowRollingMean((v) => !v)}
+              />
+            </View>
+            <View style={{ marginBottom: 10 }}>
+              <TermTooltip
+                term="Rolling mean & Non-causal observation"
+                explanation="7-day rolling mean requires at least 4 recorded days in a window so sparse logs aren't distorted. Pattern rules describe co-occurring records, not medical cause and effect."
               />
             </View>
 
@@ -295,7 +380,8 @@ export function ReportsTab() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (C: ThemePalette) =>
+  StyleSheet.create({
   container: {
     padding: Space.sm,
     paddingBottom: Space.lg,
@@ -310,7 +396,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 28,
-    fontWeight: "800",
+    fontWeight: "700",
     color: C.dark,
     fontFamily: Fonts.display,
   },
@@ -372,7 +458,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
     padding: 12,
     borderRadius: Radius.md,
-    backgroundColor: C.bg,
+    backgroundColor: "rgba(255,255,255,0.04)",
     borderWidth: 1,
     borderColor: C.border,
     gap: 6,
@@ -416,4 +502,4 @@ const styles = StyleSheet.create({
     color: C.muted,
     marginTop: 4,
   },
-});
+  });

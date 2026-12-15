@@ -70,32 +70,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     const loadState = async () => {
       try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEY);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          setData((prev) => ({
-            ...prev,
-            ...parsed,
-            profile: {
-              ...prev.profile,
-              ...(parsed?.profile || {}),
-              consents: { ...prev.profile.consents, ...(parsed?.profile?.consents || {}) },
-              reminders: { ...prev.profile.reminders, ...(parsed?.profile?.reminders || {}) },
-            },
-          }));
-        }
-
         const rawOnboarded = await AsyncStorage.getItem(STORAGE_KEY + "_onboarded");
         if (rawOnboarded) setIsOnboarded(JSON.parse(rawOnboarded));
-
-        const rawAuth = await AsyncStorage.getItem(STORAGE_KEY + "_authenticated");
-        if (rawAuth) setIsAuthenticated(JSON.parse(rawAuth));
-
-        const rawToken = await AsyncStorage.getItem(STORAGE_KEY + "_token");
-        if (rawToken) setAuthToken(JSON.parse(rawToken));
-
-        const rawProf = await AsyncStorage.getItem(STORAGE_KEY + "_profile");
-        if (rawProf) setUserProfile(JSON.parse(rawProf));
 
         if (isSupabaseConfigured()) {
           const {
@@ -104,17 +80,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           if (session?.access_token) {
             setAuthToken(session.access_token);
             setIsAuthenticated(true);
-            try {
-              const profileRes = await getProfile();
-              if (profileRes.userProfile) setUserProfile(profileRes.userProfile);
-              if (profileRes.appData) setData(profileRes.appData);
-            } catch {
-              // Keep cached local data if offline
-            }
+            const profileRes = await getProfile();
+            if (profileRes.userProfile) setUserProfile(profileRes.userProfile);
+            if (profileRes.appData) setData(profileRes.appData);
+          } else {
+            setAuthToken(null);
+            setIsAuthenticated(false);
+            setUserProfile(null);
+            setData(buildEmptyBlueprintData(""));
           }
         }
       } catch (e) {
-        console.error("Failed to load local state:", e);
+        console.error("Failed to load backend state:", e);
+        if (isSupabaseConfigured()) {
+          setAuthToken(null);
+          setIsAuthenticated(false);
+          setUserProfile(null);
+        }
       } finally {
         setIsMounted(true);
       }
@@ -144,18 +126,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (!isMounted) return;
     const saveState = async () => {
       try {
-        // Never persist ephemeral base64 previews in storage if already uploaded remotely
-        await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(data));
         await AsyncStorage.setItem(STORAGE_KEY + "_onboarded", JSON.stringify(isOnboarded));
-        await AsyncStorage.setItem(STORAGE_KEY + "_authenticated", JSON.stringify(isAuthenticated));
-        await AsyncStorage.setItem(STORAGE_KEY + "_token", JSON.stringify(authToken));
-        await AsyncStorage.setItem(STORAGE_KEY + "_profile", JSON.stringify(userProfile));
       } catch (e) {
-        console.error("Failed to save local state:", e);
+        console.error("Failed to save onboarding flag:", e);
       }
     };
     saveState();
-  }, [data, isOnboarded, isAuthenticated, authToken, userProfile, isMounted]);
+  }, [isOnboarded, isMounted]);
 
   const update = (fn: (d: BlueprintAppData) => void) => {
     setData((prev) => {

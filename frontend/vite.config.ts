@@ -38,6 +38,7 @@ const lucideFixPlugin: Plugin = {
 };
 
 export default defineConfig({
+  base: process.env.VITE_BASE_PATH || "/",
   plugins: [react(), lucideFixPlugin],
   define: {
     __DEV__: JSON.stringify(process.env.NODE_ENV !== "production"),

@@ -113,22 +113,22 @@ export function AuthScreen() {
           {isWebDesktop ? (
             <View style={styles.infoPanel}>
               <View style={styles.brandRow}>
-                <RNImage source={logoGlow} style={styles.logo} />
-                <Text style={styles.brandTextLarge}>
-                  Glow<Text style={{ color: C.emerald }}>Tics</Text>
-                </Text>
+                <View style={styles.logoHalo}>
+                  <RNImage source={logoGlow} style={styles.logo} />
+                </View>
+                <Text style={styles.brandTextLarge}>GLOWTICS</Text>
               </View>
               <Text style={styles.infoTitle}>
-                Skin, hair &amp; nutrition intelligence built around your records.
+                Your spatial bio-intelligence console for skin, hair &amp; nutrition.
               </Text>
               <Text style={styles.infoCopy}>
-                Sign in to sync your daily check-ins, 28-day trend charts, ingredient compatibility
-                checks, and private photo journal across web and mobile.
+                Sign in to access your daily check-ins, 28-day trend visualizations, ingredient
+                compatibility analyzer, and private photo vault.
               </Text>
               <View style={styles.trustPill}>
-                <ShieldCheck size={18} color={C.emerald} />
+                <ShieldCheck size={18} color={C.mint} />
                 <Text style={styles.trustText}>
-                  Protected by Supabase Auth &amp; per-user row-level security
+                  Protected by Supabase Auth &amp; per-user Row Level Security
                 </Text>
               </View>
             </View>
@@ -137,17 +137,17 @@ export function AuthScreen() {
           <SectionCard style={isWebDesktop ? [styles.card, styles.cardWeb] : styles.card}>
             {!isWebDesktop ? (
               <View style={styles.brandRow}>
-                <RNImage source={logoGlow} style={styles.logo} />
-                <Text style={styles.brandText}>
-                  Glow<Text style={{ color: C.emerald }}>Tics</Text>
-                </Text>
+                <View style={styles.logoHalo}>
+                  <RNImage source={logoGlow} style={styles.logo} />
+                </View>
+                <Text style={styles.brandText}>GLOWTICS</Text>
               </View>
             ) : null}
 
-            <Text style={styles.title}>{isLogin ? "Welcome back" : "Create your account"}</Text>
+            <Text style={styles.title}>{isLogin ? "Welcome back" : "Create account"}</Text>
             <Text style={styles.subtitle}>
               {isLogin
-                ? "Sign in to open your health intelligence workspace."
+                ? "Sign in to open your bio-intelligence workspace."
                 : "Create an account to sync check-ins, routines, and privacy preferences."}
             </Text>
 
@@ -197,7 +197,7 @@ export function AuthScreen() {
 
             <View style={styles.switchRow}>
               <Text style={styles.switchHint}>
-                {isLogin ? "New to GlowTics?" : "Already have an account?"}
+                {isLogin ? "New to GLOWTICS?" : "Already have an account?"}
               </Text>
               <Pressable
                 onPress={() => switchMode(!isLogin)}
@@ -219,7 +219,7 @@ export function AuthScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: C.bg,
+    backgroundColor: "transparent",
   },
   content: {
     flexGrow: 1,
@@ -235,7 +235,7 @@ const styles = StyleSheet.create({
     alignSelf: "center",
   },
   shellDesktop: {
-    maxWidth: 1060,
+    maxWidth: 1080,
     flexDirection: "row",
     alignItems: "center",
     gap: 56,
@@ -243,18 +243,28 @@ const styles = StyleSheet.create({
   infoPanel: {
     flex: 1,
   },
+  logoHalo: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: "rgba(165, 243, 209, 0.14)",
+    borderWidth: 1,
+    borderColor: C.borderMint,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   infoTitle: {
-    fontSize: 34,
-    fontWeight: "800",
+    fontSize: 36,
+    fontWeight: "700",
     color: C.dark,
-    lineHeight: 42,
+    lineHeight: 44,
     letterSpacing: -0.5,
     fontFamily: Fonts.display,
     marginBottom: 14,
   },
   infoCopy: {
     fontSize: 16,
-    color: C.body,
+    color: C.muted,
     lineHeight: 24,
     marginBottom: 22,
   },
@@ -262,9 +272,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: C.mintSoft,
+    backgroundColor: C.surface,
     borderWidth: 1,
-    borderColor: "rgba(6, 95, 70, 0.16)",
+    borderColor: C.borderMint,
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderRadius: Radius.md,
@@ -272,7 +282,7 @@ const styles = StyleSheet.create({
   trustText: {
     fontSize: 13,
     fontWeight: "600",
-    color: C.emerald,
+    color: C.mint,
     flex: 1,
   },
   card: {
@@ -288,19 +298,21 @@ const styles = StyleSheet.create({
     marginBottom: Space.sm,
   },
   logo: {
-    width: 34,
-    height: 34,
+    width: 24,
+    height: 24,
     resizeMode: "contain",
   },
   brandText: {
-    fontSize: 22,
+    fontSize: 20,
     fontWeight: "800",
+    letterSpacing: 1.4,
     color: C.dark,
     fontFamily: Fonts.display,
   },
   brandTextLarge: {
-    fontSize: 26,
+    fontSize: 22,
     fontWeight: "800",
+    letterSpacing: 1.6,
     color: C.dark,
     fontFamily: Fonts.display,
   },
@@ -325,7 +337,7 @@ const styles = StyleSheet.create({
     borderRadius: Radius.md,
     backgroundColor: C.coralTint,
     borderWidth: 1,
-    borderColor: "rgba(185, 28, 28, 0.25)",
+    borderColor: "rgba(252, 165, 165, 0.30)",
     marginBottom: 14,
   },
   alertText: {
@@ -353,6 +365,6 @@ const styles = StyleSheet.create({
   switchLink: {
     fontSize: 14,
     fontWeight: "700",
-    color: C.emerald,
+    color: C.mint,
   },
 });

@@ -1,5 +1,5 @@
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from "../config/env";
-import { CONSENT_VERSION, formatLocalDate } from "../domain/rulesEngine";
+import { CONSENT_VERSION } from "../domain/rulesEngine";
 import type {
   BlueprintAppData,
   ConsentPurpose,
@@ -19,7 +19,6 @@ export function setApiToken(token: string | null) {
 }
 
 export function buildEmptyBlueprintData(name = ""): BlueprintAppData {
-  const today = formatLocalDate();
   return {
     profile: {
       name,
@@ -27,6 +26,16 @@ export function buildEmptyBlueprintData(name = ""): BlueprintAppData {
         month: "long",
         year: "numeric",
       }),
+      age: null,
+      biologicalSex: "",
+      skinType: "",
+      scalpType: "",
+      hairTexture: "",
+      healthConditions: [],
+      medications: "",
+      currentProductsNote: "",
+      sunExposure: "",
+      profileSetupCompleted: false,
       goals: ["balanced_habits"],
       concerns: [],
       allergies: [],
@@ -45,21 +54,7 @@ export function buildEmptyBlueprintData(name = ""): BlueprintAppData {
         streaksEnabled: false,
       },
     },
-    checkIns: [
-      {
-        id: "example-checkin",
-        localDate: today,
-        sleepHours: 7.5,
-        waterGlasses: 6,
-        stressLevel: 2,
-        symptomRating: 1,
-        meals: ["Oats with berries"],
-        productsUsed: ["Gentle cleanser"],
-        notes: "Example check-in — log your own today and this example disappears.",
-        isExample: true,
-        updatedAt: new Date().toISOString(),
-      },
-    ],
+    checkIns: [],
     routineCompletions: [],
     photoJournal: [],
     products: [],
@@ -119,6 +114,21 @@ function normalizeBlueprintData(raw: any, fallbackName: string): BlueprintAppDat
     dietPreferences: Array.isArray(profileSource.dietPreferences)
       ? profileSource.dietPreferences
       : [],
+    healthConditions: Array.isArray(profileSource.healthConditions)
+      ? profileSource.healthConditions
+      : [],
+    age:
+      typeof profileSource.age === "number" && Number.isFinite(profileSource.age)
+        ? profileSource.age
+        : null,
+    biologicalSex: profileSource.biologicalSex || "",
+    skinType: profileSource.skinType || "",
+    scalpType: profileSource.scalpType || "",
+    hairTexture: profileSource.hairTexture || "",
+    medications: profileSource.medications || "",
+    currentProductsNote: profileSource.currentProductsNote || "",
+    sunExposure: profileSource.sunExposure || "",
+    profileSetupCompleted: Boolean(profileSource.profileSetupCompleted),
     consents: {
       ...base.profile.consents,
       ...(profileSource.consents || {}),
@@ -200,7 +210,7 @@ async function hydrateFromSupabaseTables(
       supabase.from("insight_states").select("*").eq("user_id", userId),
     ]);
 
-  if (!checkInsRes.error && Array.isArray(checkInsRes.data) && checkInsRes.data.length > 0) {
+  if (!checkInsRes.error && Array.isArray(checkInsRes.data)) {
     merged.checkIns = checkInsRes.data.map((r: any) => ({
       id: r.id,
       localDate: r.local_date,
@@ -468,11 +478,11 @@ export async function syncSavedState(appData: BlueprintAppData): Promise<boolean
 // ─── STRUCTURED TABLE MUTATIONS ──────────────────────────────────────────────
 
 export async function upsertRemoteCheckIn(entry: DailyCheckIn): Promise<DailyCheckIn> {
-  if (!isSupabaseConfigured() || entry.isExample) return entry;
+  assertSupabaseConfigured();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return entry;
+  if (!user) throw new Error("Authentication required. Please sign in again.");
 
   const { data, error } = await supabase
     .from("daily_checkins")
@@ -498,11 +508,11 @@ export async function upsertRemoteCheckIn(entry: DailyCheckIn): Promise<DailyChe
 }
 
 export async function deleteRemoteCheckIn(localDate: string): Promise<void> {
-  if (!isSupabaseConfigured()) return;
+  assertSupabaseConfigured();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return;
+  if (!user) throw new Error("Authentication required. Please sign in again.");
   const { error } = await supabase
     .from("daily_checkins")
     .delete()
@@ -512,11 +522,11 @@ export async function deleteRemoteCheckIn(localDate: string): Promise<void> {
 }
 
 export async function upsertRemoteRoutineCompletion(comp: RoutineCompletion): Promise<void> {
-  if (!isSupabaseConfigured()) return;
+  assertSupabaseConfigured();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return;
+  if (!user) throw new Error("Authentication required. Please sign in again.");
   const { error } = await supabase.from("routine_completions").upsert(
     {
       user_id: user.id,
@@ -542,43 +552,38 @@ export async function uploadPrivatePhotoEntry(params: {
   if (!match) throw new Error("Invalid photo data.");
   const mimeType = match[1].toLowerCase();
   const ext = mimeType === "image/png" ? "png" : mimeType === "image/webp" ? "webp" : "jpg";
-  let storageKey = `local/${id}.${ext}`;
-  let remoteId = id;
+  assertSupabaseConfigured();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) throw new Error("Authentication required. Please sign in again.");
+  const storageKey = `${user.id}/${id}.${ext}`;
   const capturedAt = new Date().toISOString();
+  const bytes = base64ToUint8Array(match[2]);
+  const { error: uploadErr } = await supabase.storage
+    .from("private-photos")
+    .upload(storageKey, bytes, { contentType: mimeType, upsert: false });
 
-  if (isSupabaseConfigured()) {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (user) {
-      storageKey = `${user.id}/${id}.${ext}`;
-      const bytes = base64ToUint8Array(match[2]);
-      const { error: uploadErr } = await supabase.storage
-        .from("private-photos")
-        .upload(storageKey, bytes, { contentType: mimeType, upsert: false });
-
-      if (uploadErr) {
-        throw new Error(`Private photo upload failed: ${uploadErr.message}`);
-      }
-
-      const { data: row, error: rowErr } = await supabase
-        .from("photo_journal")
-        .insert({
-          user_id: user.id,
-          category: params.category,
-          private_storage_key: storageKey,
-          consent_version: params.consentVersion,
-          quality_note: params.qualityNote,
-          captured_at: capturedAt,
-          deletion_status: "active",
-        })
-        .select("*")
-        .single();
-
-      if (rowErr) throw new Error(rowErr.message);
-      remoteId = row.id;
-    }
+  if (uploadErr) {
+    throw new Error(`Private photo upload failed: ${uploadErr.message}`);
   }
+
+  const { data: row, error: rowErr } = await supabase
+    .from("photo_journal")
+    .insert({
+      user_id: user.id,
+      category: params.category,
+      private_storage_key: storageKey,
+      consent_version: params.consentVersion,
+      quality_note: params.qualityNote,
+      captured_at: capturedAt,
+      deletion_status: "active",
+    })
+    .select("*")
+    .single();
+
+  if (rowErr) throw new Error(rowErr.message);
+  const remoteId = row.id;
 
   return {
     id: remoteId,
@@ -616,11 +621,11 @@ export async function deletePrivatePhotoEntry(entry: PhotoJournalEntry): Promise
 }
 
 export async function saveRemoteProductEntry(entry: ProductEntry): Promise<ProductEntry> {
-  if (!isSupabaseConfigured()) return entry;
+  assertSupabaseConfigured();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return entry;
+  if (!user) throw new Error("Authentication required. Please sign in again.");
 
   const { data, error } = await supabase
     .from("product_reactions")
@@ -640,20 +645,25 @@ export async function saveRemoteProductEntry(entry: ProductEntry): Promise<Produ
 }
 
 export async function deleteRemoteProductEntry(id: string): Promise<void> {
-  if (!isSupabaseConfigured()) return;
+  assertSupabaseConfigured();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return;
-  await supabase.from("product_reactions").delete().eq("user_id", user.id).eq("id", id);
+  if (!user) throw new Error("Authentication required. Please sign in again.");
+  const { error } = await supabase
+    .from("product_reactions")
+    .delete()
+    .eq("user_id", user.id)
+    .eq("id", id);
+  if (error) throw new Error(error.message);
 }
 
 export async function saveRemoteLabEntry(entry: LabDocumentEntry): Promise<LabDocumentEntry> {
-  if (!isSupabaseConfigured()) return entry;
+  assertSupabaseConfigured();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return entry;
+  if (!user) throw new Error("Authentication required. Please sign in again.");
 
   const { data, error } = await supabase
     .from("lab_documents")
@@ -674,12 +684,17 @@ export async function saveRemoteLabEntry(entry: LabDocumentEntry): Promise<LabDo
 }
 
 export async function deleteRemoteLabEntry(id: string): Promise<void> {
-  if (!isSupabaseConfigured()) return;
+  assertSupabaseConfigured();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return;
-  await supabase.from("lab_documents").delete().eq("user_id", user.id).eq("id", id);
+  if (!user) throw new Error("Authentication required. Please sign in again.");
+  const { error } = await supabase
+    .from("lab_documents")
+    .delete()
+    .eq("user_id", user.id)
+    .eq("id", id);
+  if (error) throw new Error(error.message);
 }
 
 export async function saveRemoteConsent(
@@ -687,11 +702,11 @@ export async function saveRemoteConsent(
   granted: boolean,
   consentVersion: string
 ): Promise<void> {
-  if (!isSupabaseConfigured()) return;
+  assertSupabaseConfigured();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return;
+  if (!user) throw new Error("Authentication required. Please sign in again.");
   await supabase.from("consent_records").upsert(
     {
       user_id: user.id,
@@ -796,4 +811,13 @@ export async function extractLabDraft(payload: {
   prototypeEnabled: boolean;
 }): Promise<any> {
   return await invokeEdgeFunction("lab-extract", payload);
+}
+
+export async function getNutritionInsights(nutritionLog: {
+  breakfast: string[];
+  lunch: string[];
+  dinner: string[];
+  snacks: string[];
+}): Promise<any> {
+  return await invokeEdgeFunction("nutrition-insights", { nutritionLog });
 }

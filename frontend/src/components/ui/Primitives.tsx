@@ -12,27 +12,85 @@ import {
   ViewStyle,
 } from "react-native";
 import { AlertCircle, AlertTriangle, CheckCircle2, Info } from "lucide-react-native";
-import { C, Fonts, Radius, Space } from "../../theme/tokens";
+import { useTheme, useThemedStyles } from "../../context/ThemeContext";
+import { Fonts, Radius, SIGNATURE_GRADIENT, Space, type ThemePalette } from "../../theme/tokens";
 
 export function SectionCard({
   children,
   style,
   tone = "default",
+  delayMs = 0,
+  tilt = false,
 }: {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   tone?: "default" | "teal" | "amber" | "coral";
+  delayMs?: number;
+  tilt?: boolean;
 }) {
+  const { palette: C, isLight } = useTheme();
+  const styles = useThemedStyles(createStyles);
+  const [hovered, setHovered] = useState(false);
+  const [tiltDeg, setTiltDeg] = useState({ rx: 0, ry: 0 });
+
   const toneStyle =
     tone === "teal"
-      ? { backgroundColor: C.mintSoft, borderColor: "rgba(6, 95, 70, 0.18)" }
+      ? {
+          backgroundColor: isLight ? "rgba(220, 241, 234, 0.92)" : "rgba(16, 61, 53, 0.55)",
+          borderColor: C.borderMint,
+        }
       : tone === "amber"
-      ? { backgroundColor: C.amberTint, borderColor: "rgba(180, 83, 9, 0.22)" }
+      ? { backgroundColor: C.amberTint, borderColor: "rgba(245, 158, 11, 0.35)" }
       : tone === "coral"
-      ? { backgroundColor: C.coralTint, borderColor: "rgba(185, 28, 28, 0.22)" }
+      ? { backgroundColor: C.coralTint, borderColor: "rgba(239, 68, 68, 0.35)" }
       : {};
 
-  return <View style={[styles.card, toneStyle, style]}>{children}</View>;
+  const handleMouseMove =
+    Platform.OS === "web" && tilt
+      ? (e: any) => {
+          const rect = e.currentTarget?.getBoundingClientRect?.();
+          if (!rect) return;
+          const nx = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
+          const ny = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
+          setTiltDeg({
+            rx: Math.round(-ny * 4 * 10) / 10,
+            ry: Math.round(nx * 4 * 10) / 10,
+          });
+        }
+      : undefined;
+
+  return (
+    <View
+      // @ts-ignore web pointer & animation helpers
+      className={Platform.OS === "web" ? "glow-fade-up" : undefined}
+      onMouseEnter={Platform.OS === "web" ? () => setHovered(true) : undefined}
+      onMouseLeave={
+        Platform.OS === "web"
+          ? () => {
+              setHovered(false);
+              setTiltDeg({ rx: 0, ry: 0 });
+            }
+          : undefined
+      }
+      onMouseMove={handleMouseMove}
+      style={[
+        styles.card,
+        toneStyle,
+        Platform.OS === "web" && delayMs > 0 ? ({ animationDelay: `${delayMs}ms` } as any) : null,
+        hovered && Platform.OS === "web"
+          ? ({
+              borderColor: C.borderMint,
+              transform: tilt
+                ? `perspective(900px) rotateX(${tiltDeg.rx}deg) rotateY(${tiltDeg.ry}deg) translateY(-2px)`
+                : "translateY(-2px)",
+            } as any)
+          : null,
+        style,
+      ]}
+    >
+      {children}
+    </View>
+  );
 }
 
 export function PrimaryButton({
@@ -52,9 +110,10 @@ export function PrimaryButton({
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { palette: C } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
-  const bg = danger ? C.coral : hovered ? C.emeraldHover : C.emerald;
 
   return (
     <Pressable
@@ -69,17 +128,22 @@ export function PrimaryButton({
       onHoverOut={() => setHovered(false)}
       style={({ pressed }) => [
         styles.primaryBtn,
-        { backgroundColor: bg },
-        pressed && !disabled ? { opacity: 0.9 } : null,
-        disabled || loading ? { opacity: 0.55 } : null,
+        danger
+          ? { backgroundColor: C.coral }
+          : Platform.OS === "web"
+          ? ({ backgroundImage: SIGNATURE_GRADIENT } as any)
+          : { backgroundColor: C.mint },
+        hovered && !disabled ? { opacity: 0.92 } : null,
+        pressed && !disabled ? { opacity: 0.85 } : null,
+        disabled || loading ? { opacity: 0.5 } : null,
         focused ? styles.focusRing : null,
         style,
       ]}
     >
       {loading ? (
-        <ActivityIndicator size="small" color="#FFFFFF" />
+        <ActivityIndicator size="small" color="#071B19" />
       ) : (
-        <Text style={styles.primaryBtnText}>{label}</Text>
+        <Text style={[styles.primaryBtnText, danger ? { color: "#FFFFFF" } : null]}>{label}</Text>
       )}
     </Pressable>
   );
@@ -98,6 +162,7 @@ export function SecondaryButton({
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useThemedStyles(createStyles);
   const [focused, setFocused] = useState(false);
   const [hovered, setHovered] = useState(false);
   return (
@@ -113,8 +178,8 @@ export function SecondaryButton({
       onHoverOut={() => setHovered(false)}
       style={({ pressed }) => [
         styles.secondaryBtn,
-        (hovered || pressed) && !disabled ? { backgroundColor: C.mintSoft } : null,
-        disabled ? { opacity: 0.5 } : null,
+        (hovered || pressed) && !disabled ? styles.secondaryBtnHover : null,
+        disabled ? { opacity: 0.45 } : null,
         focused ? styles.focusRing : null,
         style,
       ]}
@@ -137,6 +202,8 @@ export function TertiaryButton({
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const { palette: C } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [focused, setFocused] = useState(false);
   return (
     <Pressable
@@ -164,20 +231,20 @@ export function StatusBadge({
   label: string;
   tone?: "neutral" | "teal" | "amber" | "coral" | "green";
 }) {
+  const { palette: C } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const cfg =
-    tone === "teal"
-      ? { bg: C.mintSoft, fg: C.emerald, Icon: CheckCircle2 }
+    tone === "teal" || tone === "green"
+      ? { bg: C.tealTint, fg: C.mint, Icon: CheckCircle2 }
       : tone === "amber"
       ? { bg: C.amberTint, fg: C.amber, Icon: AlertTriangle }
       : tone === "coral"
       ? { bg: C.coralTint, fg: C.coral, Icon: AlertCircle }
-      : tone === "green"
-      ? { bg: C.greenTint, fg: C.green, Icon: CheckCircle2 }
       : { bg: C.tint, fg: C.body, Icon: Info };
 
   const IconComp = cfg.Icon;
   return (
-    <View style={[styles.badge, { backgroundColor: cfg.bg }]}>
+    <View style={[styles.badge, { backgroundColor: cfg.bg, borderColor: C.border }]}>
       <IconComp size={14} color={cfg.fg} />
       <Text style={[styles.badgeText, { color: cfg.fg }]}>{label}</Text>
     </View>
@@ -195,6 +262,8 @@ export function FieldInput({
   error?: string;
   hint?: string;
 }) {
+  const { palette: C } = useTheme();
+  const styles = useThemedStyles(createStyles);
   const [focused, setFocused] = useState(false);
   return (
     <View style={styles.fieldWrap}>
@@ -238,6 +307,7 @@ export function Chip({
   selected: boolean;
   onPress: () => void;
 }) {
+  const styles = useThemedStyles(createStyles);
   const [focused, setFocused] = useState(false);
   return (
     <Pressable
@@ -257,157 +327,177 @@ export function Chip({
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: C.surface,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: C.border,
-    padding: Space.sm + 2,
-    marginBottom: Space.sm,
-    ...(Platform.OS === "web"
-      ? { boxShadow: "0 1px 3px rgba(17, 24, 39, 0.04), 0 6px 20px rgba(17, 24, 39, 0.03)" }
-      : {
-          shadowColor: "#111827",
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: 0.04,
-          shadowRadius: 8,
-          elevation: 1,
-        }),
-  },
-  primaryBtn: {
-    minHeight: 44,
-    paddingHorizontal: Space.sm + 2,
-    paddingVertical: 11,
-    borderRadius: Radius.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  primaryBtnText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "600",
-    fontFamily: Fonts.body,
-  },
-  secondaryBtn: {
-    minHeight: 44,
-    paddingHorizontal: Space.sm,
-    paddingVertical: 10,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: C.emerald,
-    backgroundColor: C.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  secondaryBtnText: {
-    color: C.emerald,
-    fontSize: 14,
-    fontWeight: "600",
-    fontFamily: Fonts.body,
-  },
-  tertiaryBtn: {
-    minHeight: 44,
-    minWidth: 44,
-    paddingHorizontal: 10,
-    paddingVertical: 10,
-    borderRadius: Radius.md,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  tertiaryBtnText: {
-    color: C.emerald,
-    fontSize: 14,
-    fontWeight: "600",
-    fontFamily: Fonts.body,
-  },
-  focusRing: {
-    borderWidth: 2,
-    borderColor: C.dark,
-  },
-  badge: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: Radius.pill,
-    alignSelf: "flex-start",
-  },
-  badgeText: {
-    fontSize: 12,
-    fontWeight: "600",
-    fontFamily: Fonts.body,
-  },
-  fieldWrap: {
-    marginBottom: 14,
-  },
-  fieldLabel: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: C.dark,
-    marginBottom: 4,
-    fontFamily: Fonts.body,
-  },
-  fieldHint: {
-    fontSize: 12,
-    color: C.muted,
-    marginBottom: 6,
-  },
-  input: {
-    minHeight: 44,
-    backgroundColor: C.surface,
-    borderWidth: 1,
-    borderColor: C.borderStrong,
-    borderRadius: Radius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: C.dark,
-    fontFamily: Fonts.body,
-  },
-  inputFocused: {
-    borderColor: C.emerald,
-    borderWidth: 1.5,
-  },
-  inputError: {
-    borderColor: C.coral,
-    borderWidth: 1.5,
-  },
-  errorRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    marginTop: 6,
-  },
-  errorText: {
-    fontSize: 13,
-    color: C.coral,
-    flex: 1,
-  },
-  chip: {
-    minHeight: 40,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-    borderColor: C.borderStrong,
-    backgroundColor: C.surface,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  chipSelected: {
-    backgroundColor: C.mintSoft,
-    borderColor: C.emerald,
-  },
-  chipText: {
-    fontSize: 13,
-    fontWeight: "500",
-    color: C.body,
-    fontFamily: Fonts.body,
-  },
-  chipTextSelected: {
-    color: C.emerald,
-    fontWeight: "700",
-  },
-});
+const createStyles = (C: ThemePalette, isLight: boolean) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: Platform.OS === "web" ? C.surface : C.bgSecondary,
+      borderRadius: Radius.lg,
+      borderWidth: 1,
+      borderColor: C.border,
+      padding: Space.sm + 4,
+      marginBottom: Space.sm,
+      ...(Platform.OS === "web"
+        ? ({
+            backdropFilter: "blur(26px)",
+            WebkitBackdropFilter: "blur(26px)",
+            boxShadow: isLight
+              ? "0 10px 28px rgba(11, 38, 34, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8)"
+              : "0 12px 32px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08)",
+            transition: "transform 180ms ease, border-color 180ms ease, background-color 180ms ease",
+          } as any)
+        : {
+            shadowColor: "#000000",
+            shadowOffset: { width: 0, height: 6 },
+            shadowOpacity: isLight ? 0.08 : 0.25,
+            shadowRadius: 12,
+            elevation: 4,
+          }),
+    },
+    cardHover: {
+      borderColor: C.borderMint,
+      ...(Platform.OS === "web" ? ({ transform: [{ translateY: -2 }] } as any) : null),
+    },
+    primaryBtn: {
+      minHeight: 44,
+      paddingHorizontal: Space.sm + 4,
+      paddingVertical: 11,
+      borderRadius: Radius.md,
+      alignItems: "center",
+      justifyContent: "center",
+      ...(Platform.OS === "web"
+        ? ({ boxShadow: "0 6px 20px rgba(84, 220, 192, 0.22)" } as any)
+        : null),
+    },
+    primaryBtnText: {
+      color: "#071B19",
+      fontSize: 14,
+      fontWeight: "700",
+      fontFamily: Fonts.body,
+    },
+    secondaryBtn: {
+      minHeight: 44,
+      paddingHorizontal: Space.sm,
+      paddingVertical: 10,
+      borderRadius: Radius.md,
+      borderWidth: 1,
+      borderColor: C.borderStrong,
+      backgroundColor: C.surface,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    secondaryBtnHover: {
+      backgroundColor: C.tealTint,
+      borderColor: C.borderMint,
+    },
+    secondaryBtnText: {
+      color: C.mint,
+      fontSize: 14,
+      fontWeight: "600",
+      fontFamily: Fonts.body,
+    },
+    tertiaryBtn: {
+      minHeight: 44,
+      minWidth: 44,
+      paddingHorizontal: 10,
+      paddingVertical: 10,
+      borderRadius: Radius.md,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    tertiaryBtnText: {
+      color: C.teal,
+      fontSize: 14,
+      fontWeight: "600",
+      fontFamily: Fonts.body,
+    },
+    focusRing: {
+      borderWidth: 2,
+      borderColor: C.lime,
+    },
+    badge: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+      borderRadius: Radius.pill,
+      borderWidth: 1,
+      alignSelf: "flex-start",
+    },
+    badgeText: {
+      fontSize: 12,
+      fontWeight: "600",
+      fontFamily: Fonts.body,
+    },
+    fieldWrap: {
+      marginBottom: 14,
+    },
+    fieldLabel: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: C.dark,
+      marginBottom: 4,
+      fontFamily: Fonts.body,
+    },
+    fieldHint: {
+      fontSize: 12,
+      color: C.muted,
+      marginBottom: 6,
+    },
+    input: {
+      minHeight: 44,
+      backgroundColor: isLight ? "#FFFFFF" : "rgba(7, 27, 25, 0.65)",
+      borderWidth: 1,
+      borderColor: C.borderStrong,
+      borderRadius: Radius.md,
+      paddingHorizontal: 12,
+      paddingVertical: 10,
+      fontSize: 14,
+      color: C.dark,
+      fontFamily: Fonts.body,
+    },
+    inputFocused: {
+      borderColor: C.mint,
+      borderWidth: 1.5,
+    },
+    inputError: {
+      borderColor: C.coral,
+      borderWidth: 1.5,
+    },
+    errorRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginTop: 6,
+    },
+    errorText: {
+      fontSize: 13,
+      color: C.coral,
+      flex: 1,
+    },
+    chip: {
+      minHeight: 40,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      borderRadius: Radius.pill,
+      borderWidth: 1,
+      borderColor: C.border,
+      backgroundColor: C.tint,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    chipSelected: {
+      backgroundColor: C.tealTint,
+      borderColor: C.mint,
+    },
+    chipText: {
+      fontSize: 13,
+      fontWeight: "500",
+      color: C.muted,
+      fontFamily: Fonts.body,
+    },
+    chipTextSelected: {
+      color: C.mint,
+      fontWeight: "700",
+    },
+  });

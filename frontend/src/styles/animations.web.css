@@ -1,0 +1,94 @@
+@keyframes glowFadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes glowPulseOrb {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes glowScanSweep {
+  0% {
+    top: 4%;
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    top: 92%;
+    opacity: 0.2;
+  }
+}
+
+@keyframes glowSpinSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes glowTypingDot {
+  0%, 80%, 100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  40% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+
+.glow-fade-up {
+  animation: glowFadeSlideUp 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.glow-orb-pulse {
+  animation: glowPulseOrb 9s ease-in-out infinite;
+}
+
+.glow-scan-line {
+  animation: glowScanSweep 2.1s ease-in-out infinite alternate;
+}
+
+.glow-spin-slow {
+  animation: glowSpinSlow 7s linear infinite;
+}
+
+.glow-dot-1 {
+  animation: glowTypingDot 1.2s infinite ease-in-out 0ms;
+}
+.glow-dot-2 {
+  animation: glowTypingDot 1.2s infinite ease-in-out 180ms;
+}
+.glow-dot-3 {
+  animation: glowTypingDot 1.2s infinite ease-in-out 360ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glow-fade-up,
+  .glow-orb-pulse,
+  .glow-scan-line,
+  .glow-spin-slow,
+  .glow-dot-1,
+  .glow-dot-2,
+  .glow-dot-3 {
+    animation: none !important;
+    transition: none !important;
+  }
+}

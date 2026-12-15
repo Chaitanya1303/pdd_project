@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Platform,
   Pressable,
@@ -9,17 +9,21 @@ import {
   View,
 } from "react-native";
 import {
-  ArrowRight,
+  ArrowUpRight,
+  Bell,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Droplets,
   FlaskConical,
   Layers,
-  MessageSquare,
   Salad,
   Sparkles,
 } from "lucide-react-native";
 import { useApp } from "../../context/AppContext";
+import { useTheme, useThemedStyles } from "../../context/ThemeContext";
+import { useToast } from "../../context/ToastContext";
 import { ROUTINE_CATALOG } from "../../domain/catalog";
 import {
   addCalendarDays,
@@ -35,9 +39,9 @@ import {
   upsertRemoteCheckIn,
   upsertRemoteRoutineCompletion,
 } from "../../services/api";
-import { C, Fonts, Radius, Space } from "../../theme/tokens";
+import { Fonts, Radius, Space, type ThemePalette } from "../../theme/tokens";
 import { showAlert } from "../../utils/mediaPicker";
-import { MetricRing, TrendLineChart } from "../ui/Charts";
+import { AnimatedNumber, MetricRing, TrendLineChart } from "../ui/Charts";
 import {
   Chip,
   FieldInput,
@@ -49,15 +53,40 @@ import {
 } from "../ui/Primitives";
 import type { AnalyzeSection } from "./AnalyzeTab";
 
+function getTimeGreeting(): string {
+  const h = new Date().getHours();
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
+
 export function HomeTab({
   onOpenIntelligence,
+  scrollToTopSignal,
 }: {
   onOpenIntelligence?: (section: AnalyzeSection) => void;
+  scrollToTopSignal?: number;
 }) {
-  const { data, saveCheckIn, update, setTab } = useApp();
+  const { data, saveCheckIn, update, setTab, userProfile } = useApp();
+  const { palette: C } = useTheme();
+  const styles = useThemedStyles(createStyles);
+  const { showToast } = useToast();
   const { width } = useWindowDimensions();
   const isWide = width >= 780;
-  const isDesktop = Platform.OS === "web" && width >= 960;
+  const scrollRef = useRef<ScrollView>(null);
+  const [now, setNow] = useState(() => new Date());
+  const [insightExpanded, setInsightExpanded] = useState(false);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (scrollToTopSignal && scrollToTopSignal > 0) {
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+    }
+  }, [scrollToTopSignal]);
 
   const today = formatLocalDate();
   const existingToday = useMemo(
@@ -98,7 +127,6 @@ export function HomeTab({
     );
   }, [data.routineCompletions, nextRoutine, today]);
 
-  // Last 7 days sleep & symptom series (null stays null)
   const last7Dates = useMemo(
     () => Array.from({ length: 7 }, (_, i) => addCalendarDays(today, i - 6)),
     [today]
@@ -110,13 +138,14 @@ export function HomeTab({
     return last7Dates.map((d) => map.get(d) ?? null);
   }, [data.checkIns, last7Dates]);
 
-  const skinPhotosCount = data.photoJournal.filter(
+  const skinPhotos = data.photoJournal.filter(
     (p) => p.category === "skin" && p.deletionStatus !== "deleted"
-  ).length;
-  const hairPhotosCount = data.photoJournal.filter(
+  );
+  const hairPhotos = data.photoJournal.filter(
     (p) => p.category === "hair" && p.deletionStatus !== "deleted"
-  ).length;
+  );
   const mealsTodayCount = existingToday?.meals.length || 0;
+  const confirmedLabs = data.labDocuments.length;
 
   // Check-in form state
   const [editing, setEditing] = useState(!existingToday);
@@ -182,8 +211,10 @@ export function HomeTab({
       saveCheckIn(persisted);
       setEditing(false);
       setSavedNotice("Today's check-in saved.");
+      showToast("Today's check-in saved", "success");
     } catch (err: any) {
       setErrors({ form: err?.message || "Could not save check-in. Try again." });
+      showToast("Could not save check-in", "error");
     } finally {
       setSaving(false);
     }
@@ -209,8 +240,10 @@ export function HomeTab({
             setNotes("");
             setEditing(true);
             setSavedNotice("Today's check-in removed.");
+            showToast("Today's check-in removed", "info");
           } catch (err: any) {
             showAlert("Error", err?.message || "Could not delete check-in.");
+            showToast("Could not delete check-in", "error");
           }
         },
       },
@@ -236,135 +269,188 @@ export function HomeTab({
       ];
     });
     await upsertRemoteRoutineCompletion(comp).catch(() => {});
+    showToast(status === "done" ? "Routine marked done" : "Routine skipped — no penalty", "success");
   };
-
-  const greetingName = data.profile.name ? `, ${data.profile.name}` : "";
-  const recentRealCheckIns = data.checkIns.filter((c) => !c.isExample).slice(0, 4);
 
   const openSec = (sec: AnalyzeSection) => {
     if (onOpenIntelligence) onOpenIntelligence(sec);
     else setTab("analyze");
   };
 
+  const displayName = data.profile.name || userProfile?.name || "";
+  const recentRealCheckIns = data.checkIns.filter((c) => !c.isExample).slice(0, 4);
+
   return (
-    <ScrollView contentContainerStyle={styles.container} showsVerticalScrollIndicator={false}>
-      {/* Personalized Welcome Header */}
+    <ScrollView
+      ref={scrollRef}
+      contentContainerStyle={styles.container}
+      showsVerticalScrollIndicator={false}
+    >
+      {/* Spatial Dashboard Header */}
       <View style={styles.heroHeader}>
         <View style={{ flex: 1 }}>
-          <Text style={styles.dateKicker}>{today}</Text>
-          <Text style={styles.title}>Good day{greetingName}</Text>
-          <Text style={styles.subtitle}>
-            Your skin, hair, and nutrition intelligence workspace.
+          <Text style={styles.dateKicker}>
+            {now.toLocaleDateString("en-US", {
+              weekday: "long",
+              month: "short",
+              day: "numeric",
+            })}{" "}
+            ·{" "}
+            {now.toLocaleTimeString("en-US", {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
           </Text>
+          <Text style={styles.title}>
+            {getTimeGreeting()}
+            {displayName ? `, ${displayName}` : ""}
+          </Text>
+          <Text style={styles.subtitle}>Your personal bio-intelligence overview.</Text>
         </View>
+
         <View style={styles.headerActions}>
-          <StatusBadge
-            label={
-              coverage.loggedThisWeek === 0
-                ? "No check-in yet"
-                : `${coverage.loggedThisWeek} check-ins this week`
-            }
-            tone={coverage.loggedThisWeek > 0 ? "teal" : "neutral"}
-          />
-          <SecondaryButton
-            label="Ask AI Assistant"
-            onPress={() => openSec("assistant")}
-          />
+          <Pressable
+            onPress={() => setTab("reports")}
+            style={styles.iconCircle}
+            accessibilityLabel="Check-in notifications and insights"
+          >
+            <Bell size={18} color={C.mint} />
+          </Pressable>
+          <SecondaryButton label="Ask GLOWTICS AI" onPress={() => openSec("assistant")} />
+          <Pressable
+            onPress={() => setTab("profile")}
+            style={styles.avatarCircle}
+            accessibilityLabel="Open profile"
+          >
+            <Text style={styles.avatarText}>
+              {(displayName || "G").slice(0, 1).toUpperCase()}
+            </Text>
+          </Pressable>
         </View>
       </View>
 
       {exampleCheckIn ? (
         <SectionCard tone="teal">
           <View style={styles.rowIconTitle}>
-            <Sparkles size={16} color={C.emerald} />
-            <Text style={styles.cardTitleSmall}>Starter example (replace with your own)</Text>
+            <Sparkles size={16} color={C.lime} />
+            <Text style={styles.cardTitleSmall}>Starter Example (replace with your own check-in)</Text>
           </View>
           <Text style={styles.copy}>
-            Example log: {exampleCheckIn.sleepHours}h sleep · {exampleCheckIn.waterGlasses} glasses
+            Sample record: {exampleCheckIn.sleepHours}h sleep · {exampleCheckIn.waterGlasses} glasses
             water · symptom {exampleCheckIn.symptomRating}/3. Saving today's check-in clears this
             example automatically.
           </Text>
         </SectionCard>
       ) : null}
 
-      {/* Health Intelligence Summary Grid */}
-      <View style={[styles.summaryStrip, isWide ? styles.summaryStripWide : null]}>
-        <SectionCard style={styles.summaryTile}>
-          <MetricRing
-            value={coverage.loggedThisWeek}
-            max={7}
-            size={68}
-            strokeWidth={7}
-            label={`${coverage.loggedThisWeek}/7`}
-            sublabel="Weekly check-ins"
-          />
-        </SectionCard>
-
+      {/* 4 Main Overview Intelligence Cards */}
+      <View style={[styles.fourGrid, isWide ? styles.fourGridWide : null]}>
+        {/* 1. Skin Intelligence */}
         <Pressable
-          style={[styles.summaryTileCard, isWide ? { flex: 1 } : null]}
           onPress={() => openSec("skin")}
+          style={[styles.intelCard, isWide ? styles.intelCardWide : null]}
           accessibilityRole="button"
         >
-          <View style={styles.tileTop}>
-            <Sparkles size={16} color={C.emerald} />
-            <Text style={styles.tileLabel}>Skin Summary</Text>
+          <View style={styles.intelTop}>
+            <View style={styles.intelIconBox}>
+              <Sparkles size={18} color={C.mint} />
+            </View>
+            <ArrowUpRight size={16} color={C.muted} />
           </View>
-          <Text style={styles.tileValue}>
-            {skinPhotosCount > 0 ? `${skinPhotosCount} photo${skinPhotosCount > 1 ? "s" : ""}` : "No photos"}
+          <Text style={styles.intelTitle}>Skin Intelligence</Text>
+          <Text style={styles.intelStat}>
+            {skinPhotos.length > 0 ? `${skinPhotos.length} private entry` : "Ready for check-in"}
           </Text>
-          <Text style={styles.tileMeta}>
-            {data.products.length > 0
-              ? `${data.products.length} product(s) logged`
-              : "Not enough data — log products or check-ins"}
+          <Text style={styles.intelDesc}>
+            {skinPhotos[0]?.aiObservation
+              ? skinPhotos[0].aiObservation
+              : "Log products, symptoms, or optional private skin photos."}
           </Text>
+          <Text style={styles.intelLink}>View analysis →</Text>
         </Pressable>
 
+        {/* 2. Hair Intelligence */}
         <Pressable
-          style={[styles.summaryTileCard, isWide ? { flex: 1 } : null]}
           onPress={() => openSec("hair")}
+          style={[styles.intelCard, isWide ? styles.intelCardWide : null]}
           accessibilityRole="button"
         >
-          <View style={styles.tileTop}>
-            <Droplets size={16} color={C.emerald} />
-            <Text style={styles.tileLabel}>Hair Summary</Text>
+          <View style={styles.intelTop}>
+            <View style={styles.intelIconBox}>
+              <Droplets size={18} color={C.teal} />
+            </View>
+            <ArrowUpRight size={16} color={C.muted} />
           </View>
-          <Text style={styles.tileValue}>
-            {hairPhotosCount > 0 ? `${hairPhotosCount} photo${hairPhotosCount > 1 ? "s" : ""}` : "No photos"}
+          <Text style={styles.intelTitle}>Hair Intelligence</Text>
+          <Text style={styles.intelStat}>
+            {hairPhotos.length > 0 ? `${hairPhotos.length} scalp entry` : "Scalp & routine tracking"}
           </Text>
-          <Text style={styles.tileMeta}>
+          <Text style={styles.intelDesc}>
             {data.profile.concerns.some((c) => c.includes("scalp") || c.includes("hair"))
-              ? "Active scalp/hair focus"
-              : "Optional scalp journal ready"}
+              ? "Active scalp/hair focus configured."
+              : "Track scalp comfort, shedding, and gentle care habits."}
           </Text>
+          <Text style={styles.intelLink}>Open Hair Intelligence →</Text>
         </Pressable>
 
+        {/* 3. Nutrition Intelligence */}
         <Pressable
-          style={[styles.summaryTileCard, isWide ? { flex: 1 } : null]}
           onPress={() => setTab("nutrition")}
+          style={[styles.intelCard, isWide ? styles.intelCardWide : null]}
           accessibilityRole="button"
         >
-          <View style={styles.tileTop}>
-            <Salad size={16} color={C.emerald} />
-            <Text style={styles.tileLabel}>Nutrition Overview</Text>
+          <View style={styles.intelTop}>
+            <View style={styles.intelIconBox}>
+              <Salad size={18} color={C.lime} />
+            </View>
+            <ArrowUpRight size={16} color={C.muted} />
           </View>
-          <Text style={styles.tileValue}>{mealsTodayCount} meals today</Text>
-          <Text style={styles.tileMeta}>
-            {data.profile.dietPreferences.length > 0
-              ? data.profile.dietPreferences.map((d) => d.replace(/_/g, " ")).join(", ")
-              : "Meal ideas ready without scan"}
+          <Text style={styles.intelTitle}>Nutrition Intelligence</Text>
+          <Text style={styles.intelStat}>
+            <AnimatedNumber value={mealsTodayCount} /> meals logged today
           </Text>
+          <Text style={styles.intelDesc}>
+            {data.profile.dietPreferences.length > 0
+              ? `Filtered: ${data.profile.dietPreferences.map((d) => d.replace(/_/g, " ")).join(", ")}`
+              : "Whole-food ideas & meal logging without a scan."}
+          </Text>
+          <Text style={styles.intelLink}>Explore meals →</Text>
+        </Pressable>
+
+        {/* 4. Blood Report Intelligence */}
+        <Pressable
+          onPress={() => openSec("lab")}
+          style={[styles.intelCard, isWide ? styles.intelCardWide : null]}
+          accessibilityRole="button"
+        >
+          <View style={styles.intelTop}>
+            <View style={styles.intelIconBox}>
+              <FlaskConical size={18} color={C.mint} />
+            </View>
+            <ArrowUpRight size={16} color={C.muted} />
+          </View>
+          <Text style={styles.intelTitle}>Blood Report</Text>
+          <Text style={styles.intelStat}>
+            {confirmedLabs > 0 ? `${confirmedLabs} confirmed biomarker(s)` : "Prototype opt-in"}
+          </Text>
+          <Text style={styles.intelDesc}>
+            {confirmedLabs > 0
+              ? "Review extracted values & lab reference ranges."
+              : "Upload & verify printed lab values without clinical claims."}
+          </Text>
+          <Text style={styles.intelLink}>Open Biomarkers →</Text>
         </Pressable>
       </View>
 
-      {/* Main 2-Column Workspace */}
+      {/* Main 2-Column Bio-Intelligence Grid */}
       <View style={isWide ? styles.twoCol : undefined}>
-        {/* Left Column: Daily Check-In + 7-Day Visualization */}
+        {/* Left: Daily Check-In + 7-Day Sleep Trend */}
         <View style={isWide ? styles.colPrimary : undefined}>
-          <SectionCard>
+          <SectionCard tilt delayMs={60}>
             <View style={styles.cardHeaderRow}>
               <View style={styles.rowIconTitle}>
-                <Calendar size={18} color={C.emerald} />
-                <Text style={styles.cardTitle}>Today's check-in</Text>
+                <Calendar size={18} color={C.mint} />
+                <Text style={styles.cardTitle}>Daily Bio Check-In ({today})</Text>
               </View>
               {existingToday && !editing ? (
                 <TertiaryButton label="Edit" onPress={() => startEdit(existingToday)} />
@@ -426,7 +512,7 @@ export function HomeTab({
             ) : (
               <View>
                 <Text style={styles.helperText}>
-                  Leave any field blank if unrecorded — missing values stay null, never zero.
+                  Leave unrecorded fields blank (stored as null, never zero).
                 </Text>
                 {errors.form ? (
                   <View style={{ marginBottom: 10 }}>
@@ -506,27 +592,66 @@ export function HomeTab({
             )}
           </SectionCard>
 
-          <SectionCard>
+          <SectionCard tilt delayMs={120}>
             <View style={styles.cardHeaderRow}>
-              <Text style={styles.cardTitle}>7-day sleep trend</Text>
-              <TertiaryButton label="Full timeline" onPress={() => setTab("reports")} />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.cardTitle}>7-Day Sleep Trajectory</Text>
+                <Text style={styles.helperText}>Uninterpolated daily measurements</Text>
+              </View>
+              <MetricRing
+                value={coverage.loggedThisWeek}
+                max={7}
+                size={60}
+                strokeWidth={6}
+                label={`${coverage.loggedThisWeek}/7`}
+              />
             </View>
             <TrendLineChart
               values={sleep7Series}
               labels={last7Dates.map((d) => d.slice(5))}
               maxValue={12}
-              height={130}
+              height={140}
             />
           </SectionCard>
         </View>
 
-        {/* Right Column: Next Routine, Pattern Observation, Quick-Access Intelligence, History */}
+        {/* Right: Insights, Next Routine, Quick Actions & Timeline */}
         <View style={isWide ? styles.colSecondary : undefined}>
-          {nextRoutine ? (
-            <SectionCard>
+          <SectionCard tilt delayMs={100} tone={pattern.qualified ? "teal" : "default"}>
+            <View style={styles.cardHeaderRow}>
               <View style={styles.rowIconTitle}>
-                <CheckCircle2 size={18} color={C.emerald} />
-                <Text style={styles.cardTitle}>Next routine step</Text>
+                <Sparkles size={18} color={C.lime} />
+                <Text style={styles.cardTitle}>Latest Bio-Intelligence Insight</Text>
+              </View>
+              <Pressable
+                onPress={() => setInsightExpanded((v) => !v)}
+                accessibilityRole="button"
+                accessibilityLabel={insightExpanded ? "Collapse insight details" : "Expand insight details"}
+              >
+                {insightExpanded ? (
+                  <ChevronUp size={16} color={C.mint} />
+                ) : (
+                  <ChevronDown size={16} color={C.mint} />
+                )}
+              </Pressable>
+            </View>
+            <Text style={styles.copy}>{pattern.message}</Text>
+            {insightExpanded ? (
+              <View style={{ marginBottom: 10, paddingTop: 6, borderTopWidth: 1, borderTopColor: C.border }}>
+                <Text style={styles.safetyHint}>
+                  Rule: {pattern.ruleVersion} · Qualified pairs: {pattern.totalPairs} ·{" "}
+                  {pattern.limitations}
+                </Text>
+              </View>
+            ) : null}
+            <TertiaryButton label="Inspect rule & full timeline" onPress={() => setTab("reports")} />
+          </SectionCard>
+
+          {nextRoutine ? (
+            <SectionCard tilt delayMs={160}>
+              <View style={styles.rowIconTitle}>
+                <CheckCircle2 size={18} color={C.mint} />
+                <Text style={styles.cardTitle}>Personalized Next Step</Text>
               </View>
               <Text style={styles.routineTitle}>{nextRoutine.title}</Text>
               <Text style={styles.routineMeta}>
@@ -556,59 +681,56 @@ export function HomeTab({
                   onPress={() => handleRoutineAction("done")}
                   style={{ flex: 1 }}
                 />
-                <SecondaryButton
-                  label="Skip"
-                  onPress={() => handleRoutineAction("skipped")}
-                />
+                <SecondaryButton label="Skip" onPress={() => handleRoutineAction("skipped")} />
               </View>
             </SectionCard>
           ) : null}
 
-          <SectionCard tone={pattern.qualified ? "teal" : "default"}>
-            <View style={styles.rowIconTitle}>
-              <Sparkles size={18} color={C.emerald} />
-              <Text style={styles.cardTitle}>Pattern intelligence</Text>
-            </View>
-            <Text style={styles.copy}>{pattern.message}</Text>
-            <TertiaryButton label="Inspect rule & reports" onPress={() => setTab("reports")} />
-          </SectionCard>
-
           <SectionCard>
-            <Text style={styles.cardTitle}>Intelligence modules</Text>
-            <View style={[styles.quickGrid, isDesktop ? styles.quickGridDesktop : null]}>
-              {[
-                { key: "skin" as const, title: "Skin Intelligence", Icon: Sparkles },
-                { key: "hair" as const, title: "Hair Intelligence", Icon: Droplets },
-                { key: "gaps" as const, title: "Gap Analyzer", Icon: Layers },
-                { key: "assistant" as const, title: "AI Assistant", Icon: MessageSquare },
-                { key: "lab" as const, title: "Blood Reports", Icon: FlaskConical },
-              ].map(({ key, title, Icon }) => (
-                <Pressable
-                  key={key}
-                  onPress={() => openSec(key)}
-                  style={styles.quickItem}
-                  accessibilityRole="button"
-                >
-                  <View style={styles.quickIconBox}>
-                    <Icon size={16} color={C.emerald} />
-                  </View>
-                  <Text style={styles.quickTitle}>{title}</Text>
-                  <ArrowRight size={15} color={C.muted} />
-                </Pressable>
-              ))}
+            <Text style={styles.cardTitle}>Quick Actions</Text>
+            <View style={styles.quickActionsRow}>
+              <SecondaryButton
+                label="Gap Analyzer"
+                onPress={() => openSec("gaps")}
+                style={{ flex: 1 }}
+              />
+              <SecondaryButton
+                label="GLOWTICS AI"
+                onPress={() => openSec("assistant")}
+                style={{ flex: 1 }}
+              />
+            </View>
+            <View style={[styles.quickActionsRow, { marginTop: 8 }]}>
+              <Layers size={14} color={C.muted} />
+              <Text style={styles.safetyHint}>
+                28-day coverage: {coverage.loggedInWindow}/28 days · Products logged:{" "}
+                {data.products.length}
+              </Text>
             </View>
           </SectionCard>
 
-          <SectionCard>
+          <SectionCard tilt delayMs={220}>
             <View style={styles.cardHeaderRow}>
-              <Text style={styles.cardTitle}>Recent check-in history</Text>
+              <Text style={styles.cardTitle}>Bio-Intelligence Timeline</Text>
               <TertiaryButton label="View all" onPress={() => setTab("reports")} />
             </View>
             {recentRealCheckIns.length === 0 ? (
-              <Text style={styles.copy}>No dated check-ins saved yet. Save today's entry to begin.</Text>
+              <Text style={styles.copy}>
+                No dated records yet. Save today's check-in to start your timeline.
+              </Text>
             ) : (
-              recentRealCheckIns.map((c) => (
-                <View key={c.localDate} style={styles.historyRow}>
+              recentRealCheckIns.map((c, idx) => (
+                <View key={c.localDate} style={[styles.historyRow, { gap: 10 }]}>
+                  <View style={{ alignItems: "center", width: 14 }}>
+                    <View
+                      style={{
+                        width: 8,
+                        height: 8,
+                        borderRadius: 4,
+                        backgroundColor: idx === 0 ? C.lime : C.mint,
+                      }}
+                    />
+                  </View>
                   <Text style={styles.historyDate}>{c.localDate}</Text>
                   <Text style={styles.historyVals}>
                     Sleep {c.sleepHours !== null ? `${c.sleepHours}h` : "—"} · Symptom{" "}
@@ -624,7 +746,8 @@ export function HomeTab({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (C: ThemePalette, isLight: boolean) =>
+  StyleSheet.create({
   container: {
     padding: Space.sm,
     paddingBottom: Space.lg,
@@ -632,21 +755,22 @@ const styles = StyleSheet.create({
   heroHeader: {
     flexDirection: "row",
     flexWrap: "wrap",
-    alignItems: "flex-start",
+    alignItems: "center",
     justifyContent: "space-between",
     gap: 12,
-    marginBottom: Space.sm,
+    marginBottom: Space.md,
   },
   dateKicker: {
     fontSize: 12,
     fontWeight: "700",
-    color: C.emerald,
-    letterSpacing: 0.4,
-    marginBottom: 2,
+    color: C.mint,
+    textTransform: "uppercase",
+    letterSpacing: 1,
+    marginBottom: 4,
   },
   title: {
-    fontSize: 28,
-    fontWeight: "800",
+    fontSize: 30,
+    fontWeight: "700",
     color: C.dark,
     fontFamily: Fonts.display,
   },
@@ -657,54 +781,99 @@ const styles = StyleSheet.create({
   },
   headerActions: {
     flexDirection: "row",
-    flexWrap: "wrap",
     alignItems: "center",
     gap: 10,
   },
-  summaryStrip: {
+  iconCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: C.mint,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarText: {
+    fontSize: 16,
+    fontWeight: "800",
+    color: "#071B19",
+  },
+  fourGrid: {
     gap: 12,
     marginBottom: Space.sm,
   },
-  summaryStripWide: {
+  fourGridWide: {
     flexDirection: "row",
-    alignItems: "stretch",
+    flexWrap: "wrap",
   },
-  summaryTile: {
-    marginBottom: 0,
-    alignItems: "center",
-    justifyContent: "center",
-    minWidth: 140,
-  },
-  summaryTileCard: {
-    backgroundColor: C.surface,
+  intelCard: {
+    backgroundColor: Platform.OS === "web" ? C.surface : C.bgSecondary,
     borderRadius: Radius.lg,
     borderWidth: 1,
     borderColor: C.border,
-    padding: 14,
-    justifyContent: "space-between",
+    padding: 16,
+    ...(Platform.OS === "web"
+      ? ({
+          backdropFilter: "blur(26px)",
+          WebkitBackdropFilter: "blur(26px)",
+          boxShadow: isLight
+            ? "0 10px 28px rgba(11,38,34,0.08), inset 0 1px 0 rgba(255,255,255,0.8)"
+            : "0 10px 28px rgba(0,0,0,0.25), inset 0 1px 0 rgba(255,255,255,0.08)",
+        } as any)
+      : null),
   },
-  tileTop: {
+  intelCardWide: {
+    flex: 1,
+    minWidth: 220,
+  },
+  intelTop: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    marginBottom: 6,
+    justifyContent: "space-between",
+    marginBottom: 12,
   },
-  tileLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: C.muted,
+  intelIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: "rgba(165, 243, 209, 0.12)",
+    borderWidth: 1,
+    borderColor: C.borderMint,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  tileValue: {
-    fontSize: 18,
+  intelTitle: {
+    fontSize: 15,
     fontWeight: "700",
     color: C.dark,
     fontFamily: Fonts.display,
     marginBottom: 4,
   },
-  tileMeta: {
+  intelStat: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: C.mint,
+    marginBottom: 4,
+  },
+  intelDesc: {
     fontSize: 12,
     color: C.muted,
-    lineHeight: 16,
+    lineHeight: 17,
+    marginBottom: 10,
+  },
+  intelLink: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: C.lime,
   },
   twoCol: {
     flexDirection: "row",
@@ -738,7 +907,7 @@ const styles = StyleSheet.create({
   cardTitleSmall: {
     fontSize: 14,
     fontWeight: "700",
-    color: C.emerald,
+    color: C.mint,
   },
   copy: {
     fontSize: 14,
@@ -747,10 +916,10 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   helperText: {
-    fontSize: 13,
+    fontSize: 12,
     color: C.muted,
-    lineHeight: 19,
-    marginBottom: 12,
+    lineHeight: 18,
+    marginBottom: 10,
   },
   inputRow: {
     flexDirection: "row",
@@ -785,7 +954,7 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: 12,
     borderRadius: Radius.md,
-    backgroundColor: C.bg,
+    backgroundColor: "rgba(255,255,255,0.05)",
     borderWidth: 1,
     borderColor: C.border,
   },
@@ -814,7 +983,7 @@ const styles = StyleSheet.create({
   routineMeta: {
     fontSize: 12,
     fontWeight: "600",
-    color: C.emerald,
+    color: C.mint,
     marginBottom: 8,
   },
   stepText: {
@@ -829,38 +998,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
     marginBottom: 10,
   },
-  quickGrid: {
-    gap: 8,
-    marginTop: 8,
-  },
-  quickGridDesktop: {
-    gap: 8,
-  },
-  quickItem: {
+  quickActionsRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: Radius.md,
-    backgroundColor: C.bg,
-    borderWidth: 1,
-    borderColor: C.border,
-    minHeight: 44,
-  },
-  quickIconBox: {
-    width: 30,
-    height: 30,
-    borderRadius: 8,
-    backgroundColor: C.mintSoft,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  quickTitle: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: "600",
-    color: C.dark,
+    marginTop: 8,
   },
   historyRow: {
     flexDirection: "row",
@@ -878,4 +1020,4 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: C.muted,
   },
-});
+  });
