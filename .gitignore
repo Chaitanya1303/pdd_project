@@ -12,19 +12,19 @@ node_modules/
 dist/
 dist-ssr/
 .output/
-.nitro/
-.vercel/
-.lovable/
-.expo/
-web-build/
-expo-env.d.ts
 *.tsbuildinfo
+*.jsbundle
 
-# Mobile native directories
-ios/
-android/
-**/ios/
-**/android/
+# Android / iOS build artifacts (keep source directories tracked)
+**/android/build/
+**/android/app/build/
+**/android/.gradle/
+**/android/local.properties
+**/android/.cxx/
+**/ios/build/
+**/ios/Pods/
+**/ios/DerivedData/
+.kotlin/
 
 # Keys and logs
 *.log
@@ -38,11 +38,4 @@ android/
 .DS_Store
 .vscode/
 .idea/
-.kotlin/
-
-# Live E2E generated evidence (uploaded as CI artifacts)
-Test Results/
-automation/reports/
-automation/screenshots/
-automation/logs/
-mobile-appium-e2e/reports/
+.metro-health-check*
