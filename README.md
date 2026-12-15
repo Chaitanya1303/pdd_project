@@ -4,7 +4,7 @@ Unified React Native (without Expo) application for **Web**, **Android**, and **
 
 ## Project Structure
 
-- `mobile-app/` — Bare React Native (`0.81.5`) + `react-native-web` + Vite application (runs both Web and Mobile from one codebase, without Expo)
+- `frontend/` — Bare React Native (`0.81.5`) + `react-native-web` + Vite application (runs both Web and Mobile from one codebase, without Expo)
 - `backend/` — Express.js + Mongoose AI & Auth API server
 
 ## Getting Started
@@ -17,7 +17,7 @@ Unified React Native (without Expo) application for **Web**, **Android**, and **
    ```
 2. **Install app dependencies:**
    ```bash
-   cd mobile-app
+   cd frontend
    npm install
    ```
 3. **Run Web or Mobile:**
