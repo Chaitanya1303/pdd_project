@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, "../..");
-const WEB_ROOT = path.join(REPO_ROOT, "glowtics-ai-coach");
+const WEB_ROOT = path.join(REPO_ROOT, "frontend");
 
 const glowticsJsx = fs.readFileSync(path.join(WEB_ROOT, "src/components/Glowtics.jsx"), "utf8");
 const rootTsx = fs.readFileSync(path.join(WEB_ROOT, "src/routes/__root.tsx"), "utf8");

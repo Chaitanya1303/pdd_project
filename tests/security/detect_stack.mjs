@@ -23,8 +23,8 @@ export function detectBackendStack(rootDir = REPO_ROOT) {
   };
 
   const candidates = [
-    { dir: "GlowTics/server", pkg: "GlowTics/server/package.json" },
-    { dir: "glowtics-ai-coach", pkg: "glowtics-ai-coach/package.json" },
+    { dir: "backend", pkg: "backend/package.json" },
+    { dir: "frontend", pkg: "frontend/package.json" },
     { dir: ".", pkg: "package.json" },
   ];
 

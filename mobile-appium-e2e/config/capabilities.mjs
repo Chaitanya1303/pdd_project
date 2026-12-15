@@ -2,7 +2,7 @@ import path from "node:path";
 
 /**
  * Build Appium W3C capabilities for GlowTics mobile app (Android / iOS).
- * Matches package/bundleIdentifier in mobile-app/GlowTics/app.json.
+ * Matches package/bundleIdentifier in mobile-app/app.json.
  */
 export function getCapabilities(platform = process.env.MOBILE_PLATFORM || "android") {
   const normalized = platform.toLowerCase();

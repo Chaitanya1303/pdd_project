@@ -22,13 +22,13 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: |
-            GlowTics/server/package-lock.json
+            backend/package-lock.json
             automation/package-lock.json
             mobile-appium-e2e/package-lock.json
 
       - name: Install Server, Automation & Appium Dependencies
         run: |
-          npm --prefix GlowTics/server ci
+          npm --prefix backend ci
           npm --prefix automation ci
           npm --prefix mobile-appium-e2e ci --ignore-scripts
 

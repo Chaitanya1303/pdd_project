@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, "../..");
-const SERVER_PATH = path.join(REPO_ROOT, "GlowTics/server/server.js");
+const SERVER_PATH = path.join(REPO_ROOT, "backend/server.js");
 
 let serverProc;
 const PORT = 3199;

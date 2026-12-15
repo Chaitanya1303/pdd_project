@@ -22,12 +22,12 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: |
-            GlowTics/server/package-lock.json
+            backend/package-lock.json
             automation/package-lock.json
 
       - name: Install Server & Automation Dependencies
         run: |
-          npm --prefix GlowTics/server ci
+          npm --prefix backend ci
           npm --prefix automation ci
 
       - name: Execute 700 Website + 700 Mobile + 700 Backend Test Cases
@@ -45,7 +45,7 @@ jobs:
           JWT_SECRET: 'ci-baseline-load-test-secret'
         run: |
           set -o pipefail
-          node GlowTics/server/server.js > server.log 2>&1 &
+          node backend/server.js > server.log 2>&1 &
           SERVER_PID=$!
           trap "kill $SERVER_PID 2>/dev/null || true" EXIT
 

@@ -39,16 +39,16 @@ def run_simulation():
     root_dir = os.path.dirname(tests_dir)
     
     # Define file paths
-    web_path = os.path.join(root_dir, "glowtics-ai-coach", "tests", "reports", "E2E_Test_Report_Glowtics_2026-06-11T07-22-21.xlsx")
-    mobile_path = os.path.join(root_dir, "GlowTics", "tests", "reports", "E2E_Test_Report_Glowtics_Appium_2026-06-12T06-26-23.xlsx")
-    sec_path = os.path.join(root_dir, "GlowTics", "tests", "reports", "Vulnerability_Test_Report_Glowtics_2026-06-12T05-45-33.xlsx")
+    web_path = os.path.join(root_dir, "frontend", "tests", "reports", "E2E_Test_Report_Glowtics_2026-06-11T07-22-21.xlsx")
+    mobile_path = os.path.join(root_dir, "mobile-app", "tests", "reports", "E2E_Test_Report_Glowtics_Appium_2026-06-12T06-26-23.xlsx")
+    sec_path = os.path.join(root_dir, "mobile-app", "tests", "reports", "Vulnerability_Test_Report_Glowtics_2026-06-12T05-45-33.xlsx")
     
     print("================================================================")
     print("🚀 STARTING GLOWTICS UNIFIED AUTOMATED TEST SIMULATION")
     print("================================================================\n")
     
     # 1. Website E2E Tests
-    print("🌐 Website E2E Test Suite (glowtics-ai-coach)")
+    print("🌐 Website E2E Test Suite (frontend)")
     print("----------------------------------------------------------------")
     web_tests = parse_report_details(web_path)
     if web_tests:
@@ -67,7 +67,7 @@ def run_simulation():
     print("----------------------------------------------------------------\n")
     
     # 2. Mobile E2E Tests
-    print("📱 Mobile E2E Test Suite (GlowTics - Appium)")
+    print("📱 Mobile E2E Test Suite (mobile-app - Appium)")
     print("----------------------------------------------------------------")
     mobile_tests = parse_report_details(mobile_path)
     if mobile_tests:
@@ -85,7 +85,7 @@ def run_simulation():
     print("----------------------------------------------------------------\n")
 
     # 3. Backend Security Tests
-    print("🛡️ Backend Security Audit & Vulnerability Tests (GlowTics/server)")
+    print("🛡️ Backend Security Audit & Vulnerability Tests (backend)")
     print("----------------------------------------------------------------")
     sec_tests = parse_report_details(sec_path)
     if sec_tests:

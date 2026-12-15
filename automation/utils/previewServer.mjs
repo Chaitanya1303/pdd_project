@@ -18,7 +18,7 @@ const MIME_TYPES = {
 };
 
 function parseArgs(argv) {
-  let rootDir = path.resolve("glowtics-ai-coach/dist/client");
+  let rootDir = path.resolve("frontend/dist/client");
   let basePath = "/";
   let port = 4173;
   let host = "127.0.0.1";

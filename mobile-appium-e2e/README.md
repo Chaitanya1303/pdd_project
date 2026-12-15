@@ -1,6 +1,6 @@
 # GlowTics Mobile App — Appium End-to-End Test Suite (Node.js)
 
-Standalone Node.js + WebdriverIO + Appium E2E test framework and Excel analysis reporter for `mobile-app/GlowTics` (`com.akashkrish10.glowtics`).
+Standalone Node.js + WebdriverIO + Appium E2E test framework and Excel analysis reporter for `mobile-app/` (`com.akashkrish10.glowtics`).
 
 ## Folder Structure
 - `config/capabilities.mjs` — Android (`UiAutomator2`) & iOS (`XCUITest`) Appium capabilities

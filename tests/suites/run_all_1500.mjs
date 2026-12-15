@@ -69,19 +69,19 @@ async function runSuiteFile(label, suiteName, filePath, excelFileName) {
 
 async function main() {
   const website = await runSuiteFile(
-    "🌐 Website E2E & Component Test Suite (glowtics-ai-coach)",
+    "🌐 Website E2E & Component Test Suite (frontend)",
     "Glowtics Web App — 700-Case Suite",
     path.join(__dirname, "website_500.test.mjs"),
     "Website_700_Test_Report.xlsx",
   );
   const mobile = await runSuiteFile(
-    "📱 Mobile App Test Suite (GlowTics)",
+    "📱 Mobile App Test Suite (mobile-app)",
     "Glowtics Mobile App — 700-Case Suite",
     path.join(__dirname, "mobile_500.test.mjs"),
     "Mobile_700_Test_Report.xlsx",
   );
   const backend = await runSuiteFile(
-    "🛡️ Backend API & Security Verification Suite (GlowTics/server)",
+    "🛡️ Backend API & Security Verification Suite (backend)",
     "Glowtics Backend API & Security — 700-Case Suite",
     path.join(__dirname, "backend_500.test.mjs"),
     "Backend_700_Test_Report.xlsx",

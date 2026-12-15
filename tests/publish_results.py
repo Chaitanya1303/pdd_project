@@ -40,9 +40,9 @@ def main():
     root_dir = os.path.dirname(tests_dir)
     
     # Paths to Excel reports
-    web_path = os.path.join(root_dir, "glowtics-ai-coach", "tests", "reports", "E2E_Test_Report_Glowtics_2026-06-11T07-22-21.xlsx")
-    mobile_path = os.path.join(root_dir, "GlowTics", "tests", "reports", "E2E_Test_Report_Glowtics_Appium_2026-06-12T06-26-23.xlsx")
-    sec_path = os.path.join(root_dir, "GlowTics", "tests", "reports", "Vulnerability_Test_Report_Glowtics_2026-06-12T05-45-33.xlsx")
+    web_path = os.path.join(root_dir, "frontend", "tests", "reports", "E2E_Test_Report_Glowtics_2026-06-11T07-22-21.xlsx")
+    mobile_path = os.path.join(root_dir, "mobile-app", "tests", "reports", "E2E_Test_Report_Glowtics_Appium_2026-06-12T06-26-23.xlsx")
+    sec_path = os.path.join(root_dir, "mobile-app", "tests", "reports", "Vulnerability_Test_Report_Glowtics_2026-06-12T05-45-33.xlsx")
     
     # Parse each report
     web_summary, web_details = parse_report(web_path)
@@ -54,7 +54,7 @@ def main():
     markdown_output.append("This dashboard presents the consolidated test results verified from the completed test execution reports for the Website, Mobile App, and Backend.\n")
     
     # 1. Website E2E Test Suite Summary
-    markdown_output.append("## 🌐 Website E2E Test Suite Summary (glowtics-ai-coach)")
+    markdown_output.append("## 🌐 Website E2E Test Suite Summary (frontend)")
     if web_summary:
         markdown_output.append("| Metric | Value |")
         markdown_output.append("|---|---|")
@@ -70,7 +70,7 @@ def main():
     markdown_output.append("\n")
     
     # 2. Mobile E2E Test Suite Summary
-    markdown_output.append("## 📱 Mobile E2E Test Suite Summary (GlowTics Appium)")
+    markdown_output.append("## 📱 Mobile E2E Test Suite Summary (mobile-app Appium)")
     if mobile_summary:
         markdown_output.append("| Metric | Value |")
         markdown_output.append("|---|---|")
@@ -86,7 +86,7 @@ def main():
     markdown_output.append("\n")
     
     # 3. Backend Security Verification Summary
-    markdown_output.append("## 🛡️ Backend Security Verification Summary (GlowTics/server)")
+    markdown_output.append("## 🛡️ Backend Security Verification Summary (backend)")
     if sec_summary:
         markdown_output.append("| Metric | Value |")
         markdown_output.append("|---|---|")

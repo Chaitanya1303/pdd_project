@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, "../..");
-const MOBILE_ROOT = path.join(REPO_ROOT, "GlowTics");
+const MOBILE_ROOT = path.join(REPO_ROOT, "mobile-app");
 
 const appJson = JSON.parse(fs.readFileSync(path.join(MOBILE_ROOT, "app.json"), "utf8"));
 const pkgJson = JSON.parse(fs.readFileSync(path.join(MOBILE_ROOT, "package.json"), "utf8"));

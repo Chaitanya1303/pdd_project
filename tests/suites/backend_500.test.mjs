@@ -8,9 +8,9 @@ import { fileURLToPath } from "node:url";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, "../..");
-const SERVER_PATH = path.join(REPO_ROOT, "GlowTics/server/server.js");
+const SERVER_PATH = path.join(REPO_ROOT, "backend/server.js");
 const serverSrc = fs.readFileSync(SERVER_PATH, "utf8");
-const serverPkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "GlowTics/server/package.json"), "utf8"));
+const serverPkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "backend/package.json"), "utf8"));
 
 let serverProc;
 const PORT = Number.parseInt(process.env.TEST_BACKEND_PORT || "3198", 10);

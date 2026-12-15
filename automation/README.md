@@ -6,7 +6,9 @@
 Glowtics-AI/
 ├── .github/workflows/
 │   └── deploy-and-test.yml           # 13-stage Build -> GitHub Pages Deploy -> Live Selenium E2E -> Reporting
-├── glowtics-ai-coach/                # Web application (Vite + TanStack Start static GitHub Pages export)
+├── frontend/                         # Web application (Vite + TanStack Start static GitHub Pages export)
+├── backend/                          # Express + MongoDB backend API server
+├── mobile-app/                       # Expo / React Native mobile application
 ├── automation/
 │   ├── config/env.mjs                # BASE_URL validation (strictly forbids localhost / dev servers)
 │   ├── drivers/chromeDriverFactory.mjs # Headless Chrome WebDriver & console log collector

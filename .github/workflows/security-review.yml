@@ -41,7 +41,7 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: |
-            GlowTics/server/package-lock.json
+            backend/package-lock.json
             automation/package-lock.json
 
       - name: Set up Python (for Semgrep)
@@ -51,7 +51,7 @@ jobs:
 
       - name: Install Backend & Automation Dependencies
         run: |
-          npm --prefix GlowTics/server ci
+          npm --prefix backend ci
           npm --prefix automation ci
 
       - name: 1. Automatically Detect Backend Framework & Stack
@@ -63,14 +63,14 @@ jobs:
         continue-on-error: true
         run: |
           pip install --quiet semgrep
-          semgrep scan --config p/security-audit --config p/nodejs --json --output "Vulnerability Test Results/semgrep-results.json" GlowTics/server glowtics-ai-coach/src || true
+          semgrep scan --config p/security-audit --config p/nodejs --json --output "Vulnerability Test Results/semgrep-results.json" backend frontend/src || true
 
       - name: 3. Run Trivy Vulnerability & Misconfiguration Scan (Backend)
         uses: aquasecurity/trivy-action@v0.36.0
         continue-on-error: true
         with:
           scan-type: 'fs'
-          scan-ref: 'GlowTics/server'
+          scan-ref: 'backend'
           format: 'json'
           output: 'Vulnerability Test Results/trivy-results.json'
           ignore-unfixed: false
@@ -82,7 +82,7 @@ jobs:
 
       - name: 5. Run npm Dependency Audit
         run: |
-          npm --prefix GlowTics/server audit --json > "Vulnerability Test Results/npm-audit.json" || true
+          npm --prefix backend audit --json > "Vulnerability Test Results/npm-audit.json" || true
 
       - name: 6-7. Run 700 Non-Destructive Backend Unit & API Security Tests
         run: |
@@ -101,7 +101,7 @@ jobs:
           JWT_SECRET: 'ci-security-perf-secret'
         run: |
           set -o pipefail
-          node GlowTics/server/server.js > "Vulnerability Test Results/server-perf.log" 2>&1 &
+          node backend/server.js > "Vulnerability Test Results/server-perf.log" 2>&1 &
           SERVER_PID=$!
           trap "kill $SERVER_PID 2>/dev/null || true" EXIT
           for i in $(seq 1 30); do

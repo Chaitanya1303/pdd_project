@@ -80,7 +80,7 @@ const summaryLines = [
   `| Semgrep SAST | ${semgrepFindings.filter((r) => ["ERROR", "CRITICAL"].includes(String(r.extra?.severity || "").toUpperCase())).length} | ${semgrepFindings.filter((r) => ["WARNING", "HIGH"].includes(String(r.extra?.severity || "").toUpperCase())).length} | 0 | ${semgrepFindings.filter((r) => !["ERROR", "CRITICAL", "WARNING", "HIGH"].includes(String(r.extra?.severity || "").toUpperCase())).length} |`,
   `| Trivy FS | ${trivyCrit} | ${trivyHigh} | - | - |`,
   `| Gitleaks Secrets | ${leakCount} | 0 | 0 | 0 |`,
-  `| npm audit (GlowTics/server) | ${npmCrit} | ${npmHigh} | ${npmMod} | ${npmLow} |`,
+  `| npm audit (backend) | ${npmCrit} | ${npmHigh} | ${npmMod} | ${npmLow} |`,
   "",
   `**Total Critical Vulnerabilities Detected:** ${criticalCount}`,
   `**Gate Policy:** Fail pipeline only when Critical vulnerabilities > 0`,

@@ -45,12 +45,12 @@ jobs:
           node-version: '22'
           cache: 'npm'
           cache-dependency-path: |
-            glowtics-ai-coach/package-lock.json
+            frontend/package-lock.json
             automation/package-lock.json
 
       - name: Stage 2 - Install Web App & Automation Dependencies
         run: |
-          npm --prefix glowtics-ai-coach ci
+          npm --prefix frontend ci
           npm --prefix automation ci
 
       - name: Stage 3 - Build Application for GitHub Pages
@@ -58,14 +58,14 @@ jobs:
           GITHUB_PAGES: 'true'
           VITE_BASE_PATH: ${{ steps.meta.outputs.base_path }}
         run: |
-          npm --prefix glowtics-ai-coach run build
-          cp glowtics-ai-coach/dist/client/index.html glowtics-ai-coach/dist/client/404.html
-          touch glowtics-ai-coach/dist/client/.nojekyll
+          npm --prefix frontend run build
+          cp frontend/dist/client/index.html frontend/dist/client/404.html
+          touch frontend/dist/client/.nojekyll
 
       - name: Stage 4 - Static Analysis (TypeScript & ESLint)
         run: |
-          npx --prefix glowtics-ai-coach tsc -p glowtics-ai-coach/tsconfig.json --noEmit
-          npx --prefix glowtics-ai-coach eslint glowtics-ai-coach/src --rule 'prettier/prettier: off' --max-warnings=50 || true
+          npx --prefix frontend tsc -p frontend/tsconfig.json --noEmit
+          npx --prefix frontend eslint frontend/src --rule 'prettier/prettier: off' --max-warnings=50 || true
 
       - name: Verify 700-Case Selenium Catalog & Headless Chrome
         run: |
@@ -93,7 +93,7 @@ jobs:
           PREVIEW_URL="http://127.0.0.1:4173${BASE_PATH}"
 
           node automation/utils/previewServer.mjs \
-            --dir glowtics-ai-coach/dist/client \
+            --dir frontend/dist/client \
             --base "${BASE_PATH}" \
             --port 4173 \
             --host 127.0.0.1 > preview-server.log 2>&1 &
@@ -118,20 +118,20 @@ jobs:
           BASE_URL="$PREVIEW_URL" node automation/tests/runAll.mjs
 
           # Inject generated HTML reports and screenshots into dist/client/reports for native Pages deployment
-          mkdir -p glowtics-ai-coach/dist/client/reports/latest
-          mkdir -p "glowtics-ai-coach/dist/client/reports/history/build-${{ github.run_number }}"
-          mkdir -p glowtics-ai-coach/dist/client/reports/Screenshots
+          mkdir -p frontend/dist/client/reports/latest
+          mkdir -p "frontend/dist/client/reports/history/build-${{ github.run_number }}"
+          mkdir -p frontend/dist/client/reports/Screenshots
 
-          cp "Test Results/HTML/execution-report.html" glowtics-ai-coach/dist/client/reports/latest/execution-report.html
-          cp "Test Results/HTML/dashboard.html" glowtics-ai-coach/dist/client/reports/latest/dashboard.html
-          cp "Test Results/HTML/execution-report.html" "glowtics-ai-coach/dist/client/reports/history/build-${{ github.run_number }}/execution-report.html"
-          cp "Test Results/HTML/dashboard.html" "glowtics-ai-coach/dist/client/reports/history/build-${{ github.run_number }}/dashboard.html"
-          cp -r "Test Results/Screenshots/." glowtics-ai-coach/dist/client/reports/Screenshots/ || true
+          cp "Test Results/HTML/execution-report.html" frontend/dist/client/reports/latest/execution-report.html
+          cp "Test Results/HTML/dashboard.html" frontend/dist/client/reports/latest/dashboard.html
+          cp "Test Results/HTML/execution-report.html" "frontend/dist/client/reports/history/build-${{ github.run_number }}/execution-report.html"
+          cp "Test Results/HTML/dashboard.html" "frontend/dist/client/reports/history/build-${{ github.run_number }}/dashboard.html"
+          cp -r "Test Results/Screenshots/." frontend/dist/client/reports/Screenshots/ || true
 
           node -e '
             const fs = require("fs");
             fs.writeFileSync(
-              "glowtics-ai-coach/dist/client/reports/index.html",
+              "frontend/dist/client/reports/index.html",
               `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/><meta http-equiv="refresh" content="0; url=./latest/execution-report.html"/><title>Glowtics E2E Test Reports</title></head><body style="font-family:Inter,system-ui,sans-serif;background:#0a0d14;color:#e2e8f0;padding:32px;"><h1>Glowtics E2E Test Reports</h1><ul><li><a style="color:#2dd4bf" href="./latest/execution-report.html">Latest 700-Case Execution Report</a></li><li><a style="color:#2dd4bf" href="./latest/dashboard.html">Latest QA Dashboard</a></li></ul></body></html>\n`
             );
           '
@@ -167,7 +167,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
-          path: glowtics-ai-coach/dist/client
+          path: frontend/dist/client
 
   deploy-pages:
     name: Deploy to GitHub Pages (Stage 5)
