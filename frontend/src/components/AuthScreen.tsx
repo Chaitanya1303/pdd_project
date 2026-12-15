@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Image as RNImage,
   KeyboardAvoidingView,
@@ -26,6 +26,7 @@ export function AuthScreen() {
   const { setAuthToken, setIsAuthenticated, setUserProfile, setData } = useApp();
 
   const [isLogin, setIsLogin] = useState(true);
+  const [isRecoveryMode, setIsRecoveryMode] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -37,6 +38,19 @@ export function AuthScreen() {
   const [nameError, setNameError] = useState("");
   const [generalError, setGeneralError] = useState("");
   const [resetNotice, setResetNotice] = useState("");
+
+  useEffect(() => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setIsRecoveryMode(true);
+        setGeneralError("");
+        setResetNotice("Enter your new password below to update your account.");
+      }
+    });
+    return () => subscription.unsubscribe();
+  }, []);
 
   const switchMode = (loginMode: boolean) => {
     setIsLogin(loginMode);
@@ -57,7 +71,14 @@ export function AuthScreen() {
     }
     setIsLoading(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail);
+      const redirectTo =
+        Platform.OS === "web" && typeof window !== "undefined"
+          ? `${window.location.origin}${window.location.pathname}`
+          : undefined;
+      const { error } = await supabase.auth.resetPasswordForEmail(
+        cleanEmail,
+        redirectTo ? { redirectTo } : undefined,
+      );
       if (error) throw error;
       setResetNotice(`Password reset email sent to ${cleanEmail}. Check your inbox.`);
     } catch (err: any) {
@@ -100,6 +121,15 @@ export function AuthScreen() {
 
     setIsLoading(true);
     try {
+      if (isRecoveryMode) {
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) throw error;
+        setIsRecoveryMode(false);
+        setResetNotice("Password updated! Sign in with your new password.");
+        setPassword("");
+        return;
+      }
+
       const response = isLogin
         ? await loginUser(trimmedEmail, password)
         : await registerUser({ name: name.trim(), email: trimmedEmail, password });
@@ -168,9 +198,13 @@ export function AuthScreen() {
               </View>
             ) : null}
 
-            <Text style={styles.title}>{isLogin ? "Welcome back" : "Create account"}</Text>
+            <Text style={styles.title}>
+              {isRecoveryMode ? "Set new password" : isLogin ? "Welcome back" : "Create account"}
+            </Text>
             <Text style={styles.subtitle}>
-              {isLogin
+              {isRecoveryMode
+                ? "Choose a new password (at least 8 characters) for your account."
+                : isLogin
                 ? "Sign in to open your bio-intelligence workspace."
                 : "Create an account to sync check-ins, routines, and privacy preferences."}
             </Text>
@@ -243,7 +277,9 @@ export function AuthScreen() {
             ) : null}
 
             <PrimaryButton
-              label={isLogin ? "Sign in" : "Create account"}
+              label={
+                isRecoveryMode ? "Update password" : isLogin ? "Sign in" : "Create account"
+              }
               onPress={handleSubmit}
               loading={isLoading}
               style={{ marginTop: 4 }}
