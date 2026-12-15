@@ -1,4 +1,4 @@
-project_id = "glowtics"
+project_id = "daclaoosiqsvzwdhaodh"
 
 [api]
 enabled = true
@@ -9,7 +9,7 @@ max_rows = 1000
 
 [db]
 port = 54322
-major_version = 15
+major_version = 17
 
 [studio]
 enabled = true
@@ -31,4 +31,7 @@ enable_confirmations = false
 verify_jwt = true
 
 [functions.nutrition-insights]
+verify_jwt = true
+
+[functions.lab-extract]
 verify_jwt = true

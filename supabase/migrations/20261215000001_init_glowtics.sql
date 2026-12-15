@@ -5,7 +5,7 @@
 create or replace function public.default_app_data(user_name text default '')
 returns jsonb
 language sql
-immutable
+stable
 set search_path = ''
 as $$
   select jsonb_build_object(

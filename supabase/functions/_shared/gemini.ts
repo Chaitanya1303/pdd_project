@@ -1,3 +1,5 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
 const GEMINI_URL =
   "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent";
 
@@ -80,5 +82,15 @@ export async function callGemini(
     cleanTxt = cleanTxt.substring(firstBrace, lastBrace + 1);
   }
 
-  return JSON.parse(cleanTxt);
+  if (!cleanTxt) {
+    throw new Error("Gemini returned an empty response.");
+  }
+
+  try {
+    return JSON.parse(cleanTxt);
+  } catch (err) {
+    throw new Error(
+      `Failed to parse AI JSON response: ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
 }

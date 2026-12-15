@@ -1,3 +1,4 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import { callGemini, sanitizeForPrompt } from "../_shared/gemini.ts";
@@ -90,7 +91,7 @@ Deno.serve(async (req: Request) => {
     }
 
     // Store structured scan report in Postgres under user's RLS context
-    await supabase.from("analysis_reports").insert({
+    const { error: insertErr } = await supabase.from("analysis_reports").insert({
       user_id: userData.user.id,
       analysis_type: analysisType,
       blood_target: analysisType === "blood" ? String(bloodTarget || "skin") : null,
@@ -103,6 +104,9 @@ Deno.serve(async (req: Request) => {
           : null,
       result: jsonResult,
     });
+    if (insertErr) {
+      console.warn("Failed to archive analysis_reports row:", insertErr.message);
+    }
 
     return jsonResponse(jsonResult, 200);
   } catch (err) {

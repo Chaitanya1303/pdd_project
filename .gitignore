@@ -7,6 +7,11 @@ node_modules/
 .env.*
 **/.env
 **/.env.*
+!.env.example
+!**/.env.example
+
+# Supabase local temp files
+supabase/.temp/
 
 # Build artifacts
 dist/

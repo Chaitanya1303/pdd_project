@@ -1,370 +1,541 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import {
-  Animated,
-  Dimensions,
-  Platform,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
   Image as RNImage,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  useWindowDimensions,
+  View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  Droplets,
-  Zap,
-  Salad,
-  ChevronRight,
-} from "lucide-react-native";
+import { Activity, Layers, Lock, ShieldCheck, Sparkles } from "lucide-react-native";
 import logoGlow from "../../assets/images/logo-glow.png";
+import { useApp } from "../context/AppContext";
+import { CONSENT_VERSION } from "../domain/rulesEngine";
+import type { ConcernId, DietPreferenceId, GoalId } from "../domain/types";
+import { C, Fonts, Radius, Space } from "../theme/tokens";
+import {
+  Chip,
+  PrimaryButton,
+  SecondaryButton,
+  SectionCard,
+  TertiaryButton,
+} from "./ui/Primitives";
 
-const { width: RAW_W } = Dimensions.get("window");
-const W = Platform.OS === "web" ? Math.min(RAW_W, 520) : RAW_W;
+const GOALS: Array<{ id: GoalId; label: string }> = [
+  { id: "calm_breakouts", label: "Calm breakouts" },
+  { id: "barrier_hydration", label: "Barrier hydration" },
+  { id: "scalp_comfort", label: "Scalp comfort" },
+  { id: "balanced_habits", label: "Balanced daily habits" },
+];
 
-const SLIDES = [
-  {
-    id: "skin",
-    title: "AI Skin Diagnostics",
-    description: "Get precision analysis of hydration, acne, skin age, and barrier metrics with modern dermal scanning.",
-    Icon: Droplets,
-    color: "#1A9E8F", // C.teal
-  },
-  {
-    id: "hair",
-    title: "Scalp & Hair Strength",
-    description: "Analyze scalp moisture levels, sebum status, follicle strength, and get customized daily routines.",
-    Icon: Zap,
-    color: "#D4860B", // C.amber
-  },
-  {
-    id: "nutrition",
-    title: "AI Nutrition Coach",
-    description: "Track key micro-nutrient status, meal macro balances, and discover clinically-proven foods.",
-    Icon: Salad,
-    color: "#2BAD6A", // C.green
-  },
-] as const;
+const CONCERNS: Array<{ id: ConcernId; label: string }> = [
+  { id: "acne_blemishes", label: "Breakouts" },
+  { id: "dryness_flaking", label: "Dryness or flaking" },
+  { id: "oiliness", label: "Oiliness" },
+  { id: "sensitivity_redness", label: "Sensitivity or redness" },
+  { id: "scalp_dryness", label: "Scalp dryness" },
+  { id: "hair_shedding", label: "Hair shedding" },
+];
 
-interface Props {
-  onComplete: () => void;
-}
+const DIETS: Array<{ id: DietPreferenceId; label: string }> = [
+  { id: "vegetarian", label: "Vegetarian" },
+  { id: "vegan", label: "Vegan" },
+  { id: "dairy_free", label: "Dairy-free" },
+  { id: "gluten_free", label: "Gluten-free" },
+  { id: "nut_free", label: "Nut-free" },
+];
 
-export function OnboardingScreen({ onComplete }: Props) {
+export function OnboardingScreen({ onComplete }: { onComplete: () => void }) {
   const insets = useSafeAreaInsets();
-  const [step, setStep] = useState(0);
+  const { width } = useWindowDimensions();
+  const isWebDesktop = Platform.OS === "web" && width >= 900;
+  const { data, updateProfile } = useApp();
 
-  // Slide content fade+scale animation
-  const slideOpacity = useRef(new Animated.Value(1)).current;
-  const slideScale = useRef(new Animated.Value(1)).current;
+  const [step, setStep] = useState<0 | 1 | 2>(0);
+  const [goals, setGoals] = useState<GoalId[]>(data.profile.goals);
+  const [concerns, setConcerns] = useState<ConcernId[]>(data.profile.concerns);
+  const [allergiesText, setAllergiesText] = useState(data.profile.allergies.join(", "));
+  const [diets, setDiets] = useState<DietPreferenceId[]>(data.profile.dietPreferences);
+  const [photoConsent, setPhotoConsent] = useState(data.profile.consents.photo_journal);
+  const [aiConsent, setAiConsent] = useState(data.profile.consents.ai_photo_review);
 
-  // Ambient blob pulse animations
-  const blobScale1 = useRef(new Animated.Value(1)).current;
-  const blobOpacity1 = useRef(new Animated.Value(0.5)).current;
-  const blobScale2 = useRef(new Animated.Value(1)).current;
-  const blobOpacity2 = useRef(new Animated.Value(0.5)).current;
+  const toggleGoal = (id: GoalId) => {
+    setGoals((prev) => (prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id]));
+  };
 
-  // Logo entrance animation
-  const logoOpacity = useRef(new Animated.Value(0)).current;
-  const logoTranslateY = useRef(new Animated.Value(-20)).current;
+  const toggleConcern = (id: ConcernId) => {
+    setConcerns((prev) => (prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]));
+  };
 
-  useEffect(() => {
-    // Logo entrance
-    Animated.parallel([
-      Animated.timing(logoOpacity, { toValue: 1, duration: 800, useNativeDriver: true }),
-      Animated.timing(logoTranslateY, { toValue: 0, duration: 800, useNativeDriver: true }),
-    ]).start();
+  const toggleDiet = (id: DietPreferenceId) => {
+    setDiets((prev) => (prev.includes(id) ? prev.filter((d) => d !== id) : [...prev, id]));
+  };
 
-    // Blob 1 pulse (8s loop)
-    Animated.loop(
-      Animated.sequence([
-        Animated.parallel([
-          Animated.timing(blobScale1, { toValue: 1.25, duration: 4000, useNativeDriver: true }),
-          Animated.timing(blobOpacity1, { toValue: 0.7, duration: 4000, useNativeDriver: true }),
-        ]),
-        Animated.parallel([
-          Animated.timing(blobScale1, { toValue: 1, duration: 4000, useNativeDriver: true }),
-          Animated.timing(blobOpacity1, { toValue: 0.4, duration: 4000, useNativeDriver: true }),
-        ]),
-      ])
-    ).start();
+  const finishOnboarding = (skipOptional = false) => {
+    const parsedAllergies = skipOptional
+      ? []
+      : allergiesText
+          .split(",")
+          .map((a) => a.trim())
+          .filter(Boolean);
 
-    // Blob 2 pulse (10s loop, offset)
-    Animated.loop(
-      Animated.sequence([
-        Animated.parallel([
-          Animated.timing(blobScale2, { toValue: 1.4, duration: 5000, useNativeDriver: true }),
-          Animated.timing(blobOpacity2, { toValue: 0.65, duration: 5000, useNativeDriver: true }),
-        ]),
-        Animated.parallel([
-          Animated.timing(blobScale2, { toValue: 1, duration: 5000, useNativeDriver: true }),
-          Animated.timing(blobOpacity2, { toValue: 0.4, duration: 5000, useNativeDriver: true }),
-        ]),
-      ])
-    ).start();
-  }, []);
-
-  function goTo(nextStep: number) {
-    // exit
-    Animated.parallel([
-      Animated.timing(slideOpacity, { toValue: 0, duration: 180, useNativeDriver: true }),
-      Animated.timing(slideScale, { toValue: 0.96, duration: 180, useNativeDriver: true }),
-    ]).start(() => {
-      setStep(nextStep);
-      // enter
-      slideScale.setValue(1.04);
-      Animated.parallel([
-        Animated.timing(slideOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
-        Animated.timing(slideScale, { toValue: 1, duration: 220, useNativeDriver: true }),
-      ]).start();
+    updateProfile({
+      goals: goals.length > 0 ? goals : ["balanced_habits"],
+      concerns: skipOptional ? [] : concerns,
+      allergies: parsedAllergies,
+      dietPreferences: skipOptional ? [] : diets,
+      consents: {
+        photo_journal: skipOptional ? false : photoConsent,
+        ai_photo_review: skipOptional ? false : photoConsent && aiConsent,
+        lab_prototype: false,
+        consentVersion: CONSENT_VERSION,
+        updatedAt: new Date().toISOString(),
+      },
     });
-  }
+    onComplete();
+  };
 
-  function handleNext() {
-    if (step < SLIDES.length - 1) {
-      goTo(step + 1);
-    } else {
-      onComplete();
-    }
-  }
+  const setupCard = (
+    <SectionCard style={styles.formCard}>
+      <View style={styles.stepBar}>
+        {[0, 1, 2].map((idx) => (
+          <View
+            key={idx}
+            style={[
+              styles.stepSegment,
+              idx <= step ? styles.stepSegmentActive : null,
+            ]}
+          />
+        ))}
+      </View>
+      <Text style={styles.stepLabel}>Step {step + 1} of 3</Text>
 
-  const slide = SLIDES[step];
-  const ActiveIcon = slide.Icon;
+      {step === 0 ? (
+        <View>
+          <Text style={styles.cardTitle}>Personalize your wellness workspace</Text>
+          <Text style={styles.subtitle}>
+            Select what matters to you right now. Glowtics tracks patterns and observations — never
+            invented scores or medical claims.
+          </Text>
+
+          <Text style={styles.sectionLabel}>Primary goals (optional)</Text>
+          <View style={styles.chipWrap}>
+            {GOALS.map((g) => (
+              <Chip
+                key={g.id}
+                label={g.label}
+                selected={goals.includes(g.id)}
+                onPress={() => toggleGoal(g.id)}
+              />
+            ))}
+          </View>
+
+          <View style={styles.footerRow}>
+            <TertiaryButton label="Skip setup" onPress={() => finishOnboarding(true)} />
+            <PrimaryButton label="Continue" onPress={() => setStep(1)} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : null}
+
+      {step === 1 ? (
+        <View>
+          <Text style={styles.cardTitle}>Focus areas, diet & allergies</Text>
+          <Text style={styles.subtitle}>
+            Every sensitive field is optional. You can skip anything and still use daily check-ins,
+            routines, and nutrition ideas.
+          </Text>
+
+          <Text style={styles.sectionLabel}>Skin or hair focus (optional)</Text>
+          <View style={styles.chipWrap}>
+            {CONCERNS.map((c) => (
+              <Chip
+                key={c.id}
+                label={c.label}
+                selected={concerns.includes(c.id)}
+                onPress={() => toggleConcern(c.id)}
+              />
+            ))}
+          </View>
+
+          <Text style={styles.sectionLabel}>Dietary preferences (optional)</Text>
+          <View style={styles.chipWrap}>
+            {DIETS.map((d) => (
+              <Chip
+                key={d.id}
+                label={d.label}
+                selected={diets.includes(d.id)}
+                onPress={() => toggleDiet(d.id)}
+              />
+            ))}
+          </View>
+
+          <Text style={styles.sectionLabel}>Known allergies (optional, comma-separated)</Text>
+          <TextInput
+            value={allergiesText}
+            onChangeText={setAllergiesText}
+            placeholder="e.g., fragrance, peanuts, dairy"
+            placeholderTextColor={C.muted}
+            style={styles.input}
+            accessibilityLabel="Known allergies"
+          />
+
+          <View style={styles.footerRow}>
+            <SecondaryButton label="Back" onPress={() => setStep(0)} />
+            <TertiaryButton label="Skip" onPress={() => setStep(2)} />
+            <PrimaryButton label="Continue" onPress={() => setStep(2)} style={{ flex: 1 }} />
+          </View>
+        </View>
+      ) : null}
+
+      {step === 2 ? (
+        <View>
+          <View style={styles.privacyHeader}>
+            <ShieldCheck size={20} color={C.emerald} />
+            <Text style={styles.cardTitle}>Privacy & optional photo consent</Text>
+          </View>
+          <Text style={styles.subtitle}>
+            Photos and lab documents are optional. Saved photos stay in private per-user storage and
+            you can delete them or withdraw consent anytime.
+          </Text>
+
+          <View style={styles.toggleCard}>
+            <View style={styles.toggleText}>
+              <Text style={styles.toggleTitle}>Private Photo Journal (optional)</Text>
+              <Text style={styles.toggleDesc}>
+                Store private skin or scalp photos to compare your own entries over time.
+              </Text>
+            </View>
+            <Switch
+              value={photoConsent}
+              onValueChange={(val) => {
+                setPhotoConsent(val);
+                if (!val) setAiConsent(false);
+              }}
+              trackColor={{ false: C.tint, true: C.emerald }}
+              accessibilityLabel="Allow private photo journal"
+            />
+          </View>
+
+          <View style={styles.toggleCard}>
+            <View style={styles.toggleText}>
+              <Text style={styles.toggleTitle}>Optional AI Photo Observations</Text>
+              <Text style={styles.toggleDesc}>
+                Only sends a photo for non-diagnostic observation when you explicitly tap Review.
+              </Text>
+            </View>
+            <Switch
+              value={aiConsent}
+              disabled={!photoConsent}
+              onValueChange={setAiConsent}
+              trackColor={{ false: C.tint, true: C.emerald }}
+              accessibilityLabel="Allow optional AI photo observation"
+            />
+          </View>
+
+          <View style={styles.footerRow}>
+            <SecondaryButton label="Back" onPress={() => setStep(1)} />
+            <PrimaryButton
+              label="Enter GlowTics"
+              onPress={() => finishOnboarding(false)}
+              style={{ flex: 1 }}
+            />
+          </View>
+        </View>
+      ) : null}
+    </SectionCard>
+  );
 
   return (
-    <View
-      style={[
-        styles.root,
+    <ScrollView
+      style={styles.root}
+      contentContainerStyle={[
+        styles.content,
+        isWebDesktop ? styles.contentDesktop : null,
         {
-          paddingTop: insets.top,
-          paddingBottom: Math.max(insets.bottom, 16),
+          paddingTop: isWebDesktop ? 48 : Math.max(insets.top + 16, 28),
+          paddingBottom: Math.max(insets.bottom + 24, 32),
         },
       ]}
     >
-      {/* Ambient blob — top right */}
-      <Animated.View
-        style={[
-          styles.blob1,
-          {
-            backgroundColor: slide.color + "0E", // ~8% opacity
-            opacity: blobOpacity1,
-            transform: [{ scale: blobScale1 }],
-          },
-        ]}
-      />
-      {/* Ambient blob — bottom left */}
-      <Animated.View
-        style={[
-          styles.blob2,
-          {
-            backgroundColor: slide.color + "0E",
-            opacity: blobOpacity2,
-            transform: [{ scale: blobScale2 }],
-          },
-        ]}
-      />
+      <View style={[styles.shell, isWebDesktop ? styles.shellDesktop : null]}>
+        {isWebDesktop ? (
+          <View style={styles.heroCol}>
+            <View style={styles.brandRow}>
+              <RNImage source={logoGlow} style={styles.logoLarge} />
+              <Text style={styles.brandTextLarge}>
+                Glow<Text style={{ color: C.emerald }}>Tics</Text>
+              </Text>
+            </View>
+            <View style={styles.eyebrow}>
+              <Sparkles size={14} color={C.emerald} />
+              <Text style={styles.eyebrowText}>Skin, Hair &amp; Nutrition Intelligence</Text>
+            </View>
+            <Text style={styles.heroHeadline}>
+              Evidence-informed clarity for your skin, hair, and daily habits.
+            </Text>
+            <Text style={styles.heroBody}>
+              A calm, scientific personal health workspace combining daily check-ins, product
+              ingredient compatibility, explainable 28-day trends, and private photo journaling.
+            </Text>
 
-      {/* Logo */}
-      <Animated.View
-        style={[
-          styles.logoRow,
-          {
-            opacity: logoOpacity,
-            transform: [{ translateY: logoTranslateY }],
-          },
-        ]}
-      >
-        <RNImage
-          source={logoGlow}
-          style={{ width: 32, height: 32, resizeMode: "contain" }}
-        />
-        <Text style={styles.logoText}>
-          Glow<Text style={{ color: slide.color }}>Tics</Text>
-        </Text>
-      </Animated.View>
-
-
-      {/* Slide content */}
-      <View style={styles.slideArea}>
-        <Animated.View
-          style={[
-            styles.slideContent,
-            { opacity: slideOpacity, transform: [{ scale: slideScale }] },
-          ]}
-        >
-          {/* Icon circle */}
-          <View style={[styles.iconCircle, { backgroundColor: slide.color + "16" }]}>
-            <ActiveIcon size={56} color={slide.color} strokeWidth={1.8} />
+            <View style={styles.pillarGrid}>
+              <View style={styles.pillarCard}>
+                <Activity size={18} color={C.emerald} />
+                <Text style={styles.pillarTitle}>Explainable Trends</Text>
+                <Text style={styles.pillarDesc}>
+                  28-day paired observations with exact counts and zero invented scores.
+                </Text>
+              </View>
+              <View style={styles.pillarCard}>
+                <Layers size={18} color={C.emerald} />
+                <Text style={styles.pillarTitle}>Gap Analyzer</Text>
+                <Text style={styles.pillarDesc}>
+                  Spot ingredient allergy overlaps, routine gaps, and meal preferences.
+                </Text>
+              </View>
+              <View style={styles.pillarCard}>
+                <Lock size={18} color={C.emerald} />
+                <Text style={styles.pillarTitle}>Private by Design</Text>
+                <Text style={styles.pillarDesc}>
+                  Per-user Supabase RLS, explicit consents, JSON export, and full deletion.
+                </Text>
+              </View>
+            </View>
           </View>
-
-          <Text style={styles.slideTitle}>{slide.title}</Text>
-          <Text style={styles.slideDesc}>{slide.description}</Text>
-        </Animated.View>
-      </View>
-
-      {/* Bottom controls */}
-      <View style={styles.controls}>
-        {/* Dot indicators */}
-        <View style={styles.dots}>
-          {SLIDES.map((_, i) => (
-            <Animated.View
-              key={i}
-              style={[
-                styles.dot,
-                i === step
-                  ? { width: 22, backgroundColor: slide.color }
-                  : { width: 6, backgroundColor: "rgba(28, 27, 25, 0.12)" },
-              ]}
-            />
-          ))}
-        </View>
-
-        {/* Continue / Get Started button */}
-        <TouchableOpacity
-          onPress={handleNext}
-          style={[styles.primaryBtn, { backgroundColor: slide.color }]}
-          activeOpacity={0.88}
-        >
-          <Text style={styles.primaryBtnText}>
-            {step === SLIDES.length - 1 ? "Get Started" : "Continue"}
-          </Text>
-          {step !== SLIDES.length - 1 && (
-            <ChevronRight size={18} color="#FFFFFF" strokeWidth={2.5} />
-          )}
-        </TouchableOpacity>
-
-        {/* Skip Intro */}
-        {step < SLIDES.length - 1 && (
-          <TouchableOpacity onPress={onComplete} style={styles.skipBtn} activeOpacity={0.7}>
-            <Text style={styles.skipText}>Skip Intro</Text>
-          </TouchableOpacity>
+        ) : (
+          <View style={styles.brandRowMobile}>
+            <RNImage source={logoGlow} style={styles.logo} />
+            <Text style={styles.brandText}>
+              Glow<Text style={{ color: C.emerald }}>Tics</Text>
+            </Text>
+          </View>
         )}
+
+        <View style={isWebDesktop ? styles.formColDesktop : undefined}>{setupCard}</View>
       </View>
-    </View>
+    </ScrollView>
   );
 }
-
-const BLOB_SIZE = W * 1.25;
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    backgroundColor: C.bg,
+  },
+  content: {
+    flexGrow: 1,
+    paddingHorizontal: Space.sm,
+  },
+  contentDesktop: {
+    justifyContent: "center",
+    paddingHorizontal: 36,
+  },
+  shell: {
+    width: "100%",
+    maxWidth: 620,
+    alignSelf: "center",
+  },
+  shellDesktop: {
+    maxWidth: 1180,
+    flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#F8F8F6",
-    overflow: "hidden",
+    gap: 56,
   },
-  blob1: {
-    position: "absolute",
-    top: -(BLOB_SIZE / 2),
-    right: -(BLOB_SIZE / 2),
-    width: BLOB_SIZE,
-    height: BLOB_SIZE,
-    borderRadius: BLOB_SIZE / 2,
+  heroCol: {
+    flex: 1.15,
   },
-  blob2: {
-    position: "absolute",
-    bottom: -(BLOB_SIZE / 2),
-    left: -(BLOB_SIZE / 2),
-    width: BLOB_SIZE,
-    height: BLOB_SIZE,
-    borderRadius: BLOB_SIZE / 2,
+  formColDesktop: {
+    flex: 0.95,
   },
-  logoRow: {
+  formCard: {
+    padding: Space.md,
+  },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginBottom: 20,
+  },
+  brandRowMobile: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginBottom: Space.sm,
+  },
+  logo: {
+    width: 32,
+    height: 32,
+    resizeMode: "contain",
+  },
+  logoLarge: {
+    width: 40,
+    height: 40,
+    resizeMode: "contain",
+  },
+  brandText: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: C.dark,
+    fontFamily: Fonts.display,
+  },
+  brandTextLarge: {
+    fontSize: 26,
+    fontWeight: "800",
+    color: C.dark,
+    fontFamily: Fonts.display,
+  },
+  eyebrow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    alignSelf: "flex-start",
+    backgroundColor: C.mintSoft,
+    borderWidth: 1,
+    borderColor: "rgba(6, 95, 70, 0.16)",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+    marginBottom: 16,
+  },
+  eyebrowText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: C.emerald,
+  },
+  heroHeadline: {
+    fontSize: 38,
+    fontWeight: "800",
+    color: C.dark,
+    lineHeight: 46,
+    letterSpacing: -0.6,
+    fontFamily: Fonts.display,
+    marginBottom: 14,
+  },
+  heroBody: {
+    fontSize: 16,
+    color: C.body,
+    lineHeight: 25,
+    marginBottom: 28,
+  },
+  pillarGrid: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  pillarCard: {
+    flex: 1,
+    backgroundColor: C.surface,
+    borderWidth: 1,
+    borderColor: C.border,
+    borderRadius: Radius.lg,
+    padding: 14,
+    gap: 6,
+  },
+  pillarTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: C.dark,
+    fontFamily: Fonts.display,
+  },
+  pillarDesc: {
+    fontSize: 12,
+    color: C.muted,
+    lineHeight: 18,
+  },
+  stepBar: {
+    flexDirection: "row",
+    gap: 6,
+    marginBottom: 10,
+  },
+  stepSegment: {
+    flex: 1,
+    height: 4,
+    borderRadius: 999,
+    backgroundColor: C.tint,
+  },
+  stepSegmentActive: {
+    backgroundColor: C.emerald,
+  },
+  stepLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: C.emerald,
+    marginBottom: 8,
+  },
+  privacyHeader: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginTop: 20,
-    zIndex: 10,
   },
-  logoText: {
-    fontSize: 26,
-    fontWeight: "800",
-    letterSpacing: -0.5,
-    color: "#1C1B19",
-  },
-  slideArea: {
-    flex: 1,
-    width: "100%",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 36,
-    paddingTop: 16,
-    zIndex: 10,
-  },
-  slideContent: {
-    alignItems: "center",
-    width: "100%",
-    maxWidth: 320,
-  },
-  iconCircle: {
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 36,
-  },
-  slideTitle: {
-    fontSize: 26,
+  cardTitle: {
+    fontSize: 22,
     fontWeight: "700",
-    letterSpacing: -0.5,
-    color: "#1C1B19",
-    textAlign: "center",
-    marginBottom: 16,
-    lineHeight: 32,
+    color: C.dark,
+    fontFamily: Fonts.display,
+    marginBottom: 6,
   },
-  slideDesc: {
-    fontSize: 15,
-    color: "#8A8882",
-    textAlign: "center",
-    lineHeight: 23,
-    maxWidth: 290,
-  },
-  controls: {
-    width: "100%",
-    paddingHorizontal: 32,
-    paddingBottom: 16,
-    alignItems: "center",
-    zIndex: 10,
-  },
-  dots: {
-    flexDirection: "row",
-    gap: 6,
-    marginBottom: 32,
-    alignItems: "center",
-  },
-  dot: {
-    height: 6,
-    borderRadius: 3,
-  },
-  primaryBtn: {
-    width: "100%",
-    height: 52,
-    borderRadius: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.08,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  primaryBtnText: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#FFFFFF",
-  },
-  skipBtn: {
-    marginTop: 16,
-    height: 40,
-    paddingHorizontal: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  skipText: {
+  subtitle: {
     fontSize: 14,
-    fontWeight: "500",
-    color: "#8A8882",
+    color: C.muted,
+    lineHeight: 21,
+    marginBottom: Space.sm,
+  },
+  sectionLabel: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: C.dark,
+    marginTop: 6,
+    marginBottom: 8,
+  },
+  chipWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 12,
+  },
+  input: {
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: C.borderStrong,
+    borderRadius: Radius.md,
+    paddingHorizontal: 12,
+    fontSize: 14,
+    color: C.dark,
+    backgroundColor: C.surface,
+    marginBottom: Space.sm,
+  },
+  toggleCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 12,
+    borderRadius: Radius.md,
+    backgroundColor: C.bg,
+    borderWidth: 1,
+    borderColor: C.border,
+    marginBottom: 12,
+  },
+  toggleText: {
+    flex: 1,
+  },
+  toggleTitle: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: C.dark,
+    marginBottom: 2,
+  },
+  toggleDesc: {
+    fontSize: 12,
+    color: C.muted,
+    lineHeight: 17,
+  },
+  footerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: 8,
   },
 });

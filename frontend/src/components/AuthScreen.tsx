@@ -1,41 +1,27 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useState } from "react";
 import {
-  Animated,
-  Dimensions,
+  Image as RNImage,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  TouchableOpacity,
+  useWindowDimensions,
   View,
-  ActivityIndicator,
-  Image as RNImage,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Mail, Lock, User, ArrowRight, AlertCircle } from "lucide-react-native";
+import { AlertCircle, ShieldCheck } from "lucide-react-native";
+import logoGlow from "../../assets/images/logo-glow.png";
 import { useApp } from "../context/AppContext";
 import { loginUser, registerUser } from "../services/api";
-import logoGlow from "../../assets/images/logo-glow.png";
-
-const { width: RAW_W } = Dimensions.get("window");
-const W = Platform.OS === "web" ? Math.min(RAW_W, 520) : RAW_W;
-
-const C = {
-  bg: "#F8F8F6",
-  surface: "#FFFFFF",
-  teal: "#1A9E8F",
-  muted: "#8A8882",
-  dark: "#1C1B19",
-  border: "rgba(28,27,25,0.08)",
-  tealTint: "#E6F5F3",
-  coral: "#D95F5F",
-  coralTint: "#FBE7E7",
-};
+import { C, Fonts, Radius, Space } from "../theme/tokens";
+import { FieldInput, PrimaryButton, SectionCard } from "./ui/Primitives";
 
 export function AuthScreen() {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isWebDesktop = Platform.OS === "web" && width >= 900;
   const { setAuthToken, setIsAuthenticated, setUserProfile, setData } = useApp();
 
   const [isLogin, setIsLogin] = useState(true);
@@ -44,80 +30,45 @@ export function AuthScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  // Inline Validation States
   const [emailError, setEmailError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [nameError, setNameError] = useState("");
   const [generalError, setGeneralError] = useState("");
 
-  // Animated fields for signup name field
-  const nameFieldHeight = useRef(new Animated.Value(0)).current;
-  const nameFieldOpacity = useRef(new Animated.Value(0)).current;
-
-  // Ambient background orbs opacity
-  const bgOpacity = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    Animated.timing(bgOpacity, { toValue: 0.06, duration: 600, useNativeDriver: true }).start();
-  }, []);
-
-  useEffect(() => {
-    // Reset all validation errors on toggle
+  const switchMode = (loginMode: boolean) => {
+    setIsLogin(loginMode);
     setEmailError("");
     setPasswordError("");
     setNameError("");
     setGeneralError("");
-  }, [isLogin]);
-
-  useEffect(() => {
-    if (!isLogin) {
-      const targetHeight = nameError ? 76 : 54;
-      // Expand name field
-      Animated.parallel([
-        Animated.timing(nameFieldHeight, { toValue: targetHeight, duration: 250, useNativeDriver: false }),
-        Animated.timing(nameFieldOpacity, { toValue: 1, duration: 250, useNativeDriver: false }),
-      ]).start();
-    } else {
-      // Collapse name field
-      Animated.parallel([
-        Animated.timing(nameFieldHeight, { toValue: 0, duration: 200, useNativeDriver: false }),
-        Animated.timing(nameFieldOpacity, { toValue: 0, duration: 200, useNativeDriver: false }),
-      ]).start();
-    }
-  }, [isLogin, nameError]);
+  };
 
   async function handleSubmit() {
     const trimmedEmail = email.trim();
-
-    // Reset validations
     setEmailError("");
     setPasswordError("");
     setNameError("");
     setGeneralError("");
 
     let hasError = false;
-
     if (!trimmedEmail) {
       setEmailError("Email address is required.");
       hasError = true;
-    } else {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(trimmedEmail)) {
-        setEmailError("Please enter a valid email address.");
-        hasError = true;
-      }
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setEmailError("Please enter a valid email address.");
+      hasError = true;
     }
 
     if (!password) {
       setPasswordError("Password is required.");
       hasError = true;
-    } else if (password.length < 6) {
-      setPasswordError("Password must be at least 6 characters.");
+    } else if (password.length < 8) {
+      setPasswordError("Password must be at least 8 characters.");
       hasError = true;
     }
 
-    if (!isLogin && !name.trim()) {
-      setNameError("Full name is required.");
+    if (!isLogin && name.trim().length < 2) {
+      setNameError("Enter a name (at least 2 characters).");
       hasError = true;
     }
 
@@ -125,33 +76,18 @@ export function AuthScreen() {
 
     setIsLoading(true);
     try {
-      if (isLogin) {
-        const response = await loginUser(trimmedEmail, password);
-        setAuthToken(response.token);
-        setUserProfile(response.userProfile);
-        
-        // Hydrate fully synced appData from database
-        if (response.appData) {
-          setData(response.appData);
-        }
-        setIsAuthenticated(true);
-      } else {
-        const response = await registerUser({
-          name: name.trim(),
-          email: trimmedEmail,
-          password,
-        });
-        setAuthToken(response.token);
-        setUserProfile(response.userProfile);
+      const response = isLogin
+        ? await loginUser(trimmedEmail, password)
+        : await registerUser({ name: name.trim(), email: trimmedEmail, password });
 
-        // Hydrate default state with user settings
-        if (response.appData) {
-          setData(response.appData);
-        }
-        setIsAuthenticated(true);
+      setAuthToken(response.token);
+      setUserProfile(response.userProfile);
+      if (response.appData) {
+        setData(response.appData);
       }
+      setIsAuthenticated(true);
     } catch (err: any) {
-      setGeneralError(err.message || "An authentication error occurred.");
+      setGeneralError(err?.message || "Authentication failed. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -162,163 +98,118 @@ export function AuthScreen() {
       style={styles.root}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
-      {/* Ambient background glowing layers - positioned absolutely and statically */}
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Animated.View
-          style={[styles.radialGlowTopRight, { backgroundColor: C.teal, opacity: bgOpacity }]}
-          pointerEvents="none"
-        />
-        <Animated.View
-          style={[styles.radialGlowBottomLeft, { backgroundColor: C.teal, opacity: bgOpacity }]}
-          pointerEvents="none"
-        />
-      </View>
-
       <ScrollView
-        style={{ flex: 1, backgroundColor: "transparent" }}
         contentContainerStyle={[
-          styles.container,
+          styles.content,
+          isWebDesktop ? styles.contentDesktop : null,
           {
-            paddingTop: Math.max(insets.top + 24, 48),
+            paddingTop: isWebDesktop ? 40 : Math.max(insets.top + 24, 40),
             paddingBottom: Math.max(insets.bottom + 24, 32),
           },
         ]}
         keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
       >
-        <View style={styles.card}>
-          {/* Header branding */}
-          <View style={styles.header}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14 }}>
-              <RNImage
-                source={logoGlow}
-                style={{ width: 44, height: 44, resizeMode: "contain" }}
-              />
-              <Text style={{ fontSize: 28, fontWeight: "800", color: C.dark, letterSpacing: -0.5 }}>
-                Glow<Text style={{ color: C.teal }}>Tics</Text>
+        <View style={[styles.shell, isWebDesktop ? styles.shellDesktop : null]}>
+          {isWebDesktop ? (
+            <View style={styles.infoPanel}>
+              <View style={styles.brandRow}>
+                <RNImage source={logoGlow} style={styles.logo} />
+                <Text style={styles.brandTextLarge}>
+                  Glow<Text style={{ color: C.emerald }}>Tics</Text>
+                </Text>
+              </View>
+              <Text style={styles.infoTitle}>
+                Skin, hair &amp; nutrition intelligence built around your records.
               </Text>
+              <Text style={styles.infoCopy}>
+                Sign in to sync your daily check-ins, 28-day trend charts, ingredient compatibility
+                checks, and private photo journal across web and mobile.
+              </Text>
+              <View style={styles.trustPill}>
+                <ShieldCheck size={18} color={C.emerald} />
+                <Text style={styles.trustText}>
+                  Protected by Supabase Auth &amp; per-user row-level security
+                </Text>
+              </View>
             </View>
-            <Text style={styles.title}>{isLogin ? "Welcome back" : "Create account"}</Text>
-            <Text style={styles.subtitle}>
-              {isLogin
-                ? "Sign in to access your dashboard, diagnostic scans, and advice logs."
-                : "Register today to start analyzing your skin, hair, and nutrition plan."}
-            </Text>
-          </View>
+          ) : null}
 
-          {/* Form wrapper */}
-          <View style={styles.form}>
-            {/* General Error Alert */}
-            {generalError ? (
-              <View style={styles.generalErrorCard}>
-                <AlertCircle size={16} color={C.coral} />
-                <Text style={styles.generalErrorText}>{generalError}</Text>
+          <SectionCard style={isWebDesktop ? [styles.card, styles.cardWeb] : styles.card}>
+            {!isWebDesktop ? (
+              <View style={styles.brandRow}>
+                <RNImage source={logoGlow} style={styles.logo} />
+                <Text style={styles.brandText}>
+                  Glow<Text style={{ color: C.emerald }}>Tics</Text>
+                </Text>
               </View>
             ) : null}
 
-            {/* Name Input (Only on Sign Up, Animated Height/Opacity) */}
-            <Animated.View
-              style={{
-                height: nameFieldHeight,
-                opacity: nameFieldOpacity,
-                overflow: "hidden",
-              }}
-            >
-              <View style={{ gap: 4 }}>
-                <View style={styles.inputWrapper}>
-                  <View style={styles.inputIcon}>
-                    <User size={18} color={C.muted} />
-                  </View>
-                  <TextInput
-                    style={[styles.input, nameError ? { borderColor: C.coral } : null]}
-                    placeholder="Full Name"
-                    placeholderTextColor={C.muted}
-                    value={name}
-                    onChangeText={(val) => {
-                      setName(val);
-                      setNameError("");
-                    }}
-                    autoCorrect={false}
-                    returnKeyType="next"
-                  />
-                </View>
-                {nameError ? <Text style={styles.errorText}>{nameError}</Text> : null}
-              </View>
-            </Animated.View>
+            <Text style={styles.title}>{isLogin ? "Welcome back" : "Create your account"}</Text>
+            <Text style={styles.subtitle}>
+              {isLogin
+                ? "Sign in to open your health intelligence workspace."
+                : "Create an account to sync check-ins, routines, and privacy preferences."}
+            </Text>
 
-            {/* Email Address */}
-            <View style={{ gap: 4 }}>
-              <View style={styles.inputWrapper}>
-                <View style={styles.inputIcon}>
-                  <Mail size={18} color={C.muted} />
-                </View>
-                <TextInput
-                  style={[styles.input, emailError ? { borderColor: C.coral } : null]}
-                  placeholder="Email Address"
-                  placeholderTextColor={C.muted}
-                  value={email}
-                  onChangeText={(val) => {
-                    setEmail(val);
-                    setEmailError("");
-                  }}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  returnKeyType="next"
-                />
+            {generalError ? (
+              <View style={styles.alertBox} accessibilityLiveRegion="polite">
+                <AlertCircle size={18} color={C.coral} />
+                <Text style={styles.alertText}>{generalError}</Text>
               </View>
-              {emailError ? <Text style={styles.errorText}>{emailError}</Text> : null}
-            </View>
+            ) : null}
 
-            {/* Password */}
-            <View style={{ gap: 4 }}>
-              <View style={styles.inputWrapper}>
-                <View style={styles.inputIcon}>
-                  <Lock size={18} color={C.muted} />
-                </View>
-                <TextInput
-                  style={[styles.input, passwordError ? { borderColor: C.coral } : null]}
-                  placeholder="Password"
-                  placeholderTextColor={C.muted}
-                  value={password}
-                  onChangeText={(val) => {
-                    setPassword(val);
-                    setPasswordError("");
-                  }}
-                  secureTextEntry
-                  returnKeyType="done"
-                  onSubmitEditing={handleSubmit}
-                />
-              </View>
-              {passwordError ? <Text style={styles.errorText}>{passwordError}</Text> : null}
-            </View>
+            {!isLogin ? (
+              <FieldInput
+                label="Full name"
+                value={name}
+                onChangeText={setName}
+                placeholder="Your name"
+                error={nameError}
+                autoCapitalize="words"
+              />
+            ) : null}
 
-            {/* Action button */}
-            <TouchableOpacity
+            <FieldInput
+              label="Email address"
+              value={email}
+              onChangeText={setEmail}
+              placeholder="you@example.com"
+              error={emailError}
+              keyboardType="email-address"
+              autoCapitalize="none"
+            />
+
+            <FieldInput
+              label="Password"
+              value={password}
+              onChangeText={setPassword}
+              placeholder="At least 8 characters"
+              error={passwordError}
+              secureTextEntry
+            />
+
+            <PrimaryButton
+              label={isLogin ? "Sign in" : "Create account"}
               onPress={handleSubmit}
-              disabled={isLoading}
-              style={[styles.submitBtn, isLoading && { opacity: 0.75 }]}
-              activeOpacity={0.88}
-            >
-              {isLoading ? (
-                <ActivityIndicator size="small" color="#FFFFFF" />
-              ) : (
-                <>
-                  <Text style={styles.submitText}>{isLogin ? "Sign In" : "Sign Up"}</Text>
-                  <ArrowRight size={18} color="#FFFFFF" strokeWidth={2.5} />
-                </>
-              )}
-            </TouchableOpacity>
-          </View>
+              loading={isLoading}
+              style={{ marginTop: 4 }}
+            />
 
-          {/* Form Switcher */}
-          <View style={styles.footer}>
-            <TouchableOpacity onPress={() => setIsLogin(!isLogin)} activeOpacity={0.7}>
-              <Text style={styles.switchText}>
-                {isLogin ? "Don't have an account? Sign up" : "Already have an account? Sign in"}
+            <View style={styles.switchRow}>
+              <Text style={styles.switchHint}>
+                {isLogin ? "New to GlowTics?" : "Already have an account?"}
               </Text>
-            </TouchableOpacity>
-          </View>
+              <Pressable
+                onPress={() => switchMode(!isLogin)}
+                accessibilityRole="button"
+                style={styles.switchBtn}
+              >
+                <Text style={styles.switchLink}>
+                  {isLogin ? "Create an account" : "Sign in"}
+                </Text>
+              </Pressable>
+            </View>
+          </SectionCard>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -328,144 +219,140 @@ export function AuthScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: "#F8F8F6",
+    backgroundColor: C.bg,
   },
-  container: {
+  content: {
     flexGrow: 1,
-    alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 28,
+    paddingHorizontal: Space.sm,
   },
-  radialGlowTopRight: {
-    position: "absolute",
-    top: -W * 0.55,
-    right: -W * 0.55,
-    width: W * 1.1,
-    height: W * 1.1,
-    borderRadius: W * 0.55,
+  contentDesktop: {
+    paddingHorizontal: 36,
   },
-  radialGlowBottomLeft: {
-    position: "absolute",
-    bottom: -W * 0.45,
-    left: -W * 0.45,
-    width: W * 0.9,
-    height: W * 0.9,
-    borderRadius: W * 0.45,
+  shell: {
+    width: "100%",
+    maxWidth: 460,
+    alignSelf: "center",
+  },
+  shellDesktop: {
+    maxWidth: 1060,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 56,
+  },
+  infoPanel: {
+    flex: 1,
+  },
+  infoTitle: {
+    fontSize: 34,
+    fontWeight: "800",
+    color: C.dark,
+    lineHeight: 42,
+    letterSpacing: -0.5,
+    fontFamily: Fonts.display,
+    marginBottom: 14,
+  },
+  infoCopy: {
+    fontSize: 16,
+    color: C.body,
+    lineHeight: 24,
+    marginBottom: 22,
+  },
+  trustPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    backgroundColor: C.mintSoft,
+    borderWidth: 1,
+    borderColor: "rgba(6, 95, 70, 0.16)",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: Radius.md,
+  },
+  trustText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: C.emerald,
+    flex: 1,
   },
   card: {
-    width: "100%",
-    maxWidth: 360,
-    zIndex: 10,
+    padding: Space.md,
   },
-  header: {
-    alignItems: "center",
-    marginBottom: 28,
+  cardWeb: {
+    width: 440,
   },
-  logoBox: {
-    width: 60,
-    height: 60,
-    borderRadius: 16,
-    backgroundColor: C.tealTint,
+  brandRow: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 14,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-    elevation: 1,
+    gap: 10,
+    marginBottom: Space.sm,
+  },
+  logo: {
+    width: 34,
+    height: 34,
+    resizeMode: "contain",
+  },
+  brandText: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: C.dark,
+    fontFamily: Fonts.display,
+  },
+  brandTextLarge: {
+    fontSize: 26,
+    fontWeight: "800",
+    color: C.dark,
+    fontFamily: Fonts.display,
   },
   title: {
     fontSize: 24,
     fontWeight: "700",
-    letterSpacing: -0.5,
     color: C.dark,
-    textAlign: "center",
+    fontFamily: Fonts.display,
+    marginBottom: 6,
   },
   subtitle: {
-    fontSize: 13.5,
-    color: C.muted,
-    textAlign: "center",
-    marginTop: 8,
-    lineHeight: 19.5,
-    paddingHorizontal: 6,
-  },
-  form: {
-    gap: 16,
-  },
-  inputWrapper: {
-    position: "relative",
-    justifyContent: "center",
-  },
-  inputIcon: {
-    position: "absolute",
-    left: 14,
-    zIndex: 1,
-  },
-  input: {
-    height: 52,
-    paddingLeft: 44,
-    paddingRight: 16,
-    borderWidth: 1,
-    borderColor: C.border,
-    borderRadius: 12,
-    backgroundColor: "#FFFFFF",
-    color: C.dark,
-    fontSize: 14.5,
-    fontWeight: "500",
-  },
-  submitBtn: {
-    height: 52,
-    borderRadius: 12,
-    backgroundColor: C.teal,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 8,
-    marginTop: 8,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 3,
-    elevation: 2,
-  },
-  submitText: {
-    fontSize: 16,
-    fontWeight: "600",
-    color: "#FFFFFF",
-  },
-  footer: {
-    marginTop: 24,
-    alignItems: "center",
-  },
-  switchText: {
     fontSize: 14,
-    fontWeight: "600",
-    color: C.teal,
+    color: C.muted,
+    lineHeight: 20,
+    marginBottom: Space.sm,
   },
-  errorText: {
-    color: C.coral,
-    fontSize: 12,
-    marginTop: 4,
-    marginLeft: 4,
-    fontWeight: "500",
-  },
-  generalErrorCard: {
-    borderWidth: 1,
-    borderColor: "rgba(217, 95, 95, 0.25)",
-    backgroundColor: C.coralTint,
-    borderRadius: 12,
-    padding: 12,
+  alertBox: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginBottom: 4,
+    padding: 12,
+    borderRadius: Radius.md,
+    backgroundColor: C.coralTint,
+    borderWidth: 1,
+    borderColor: "rgba(185, 28, 28, 0.25)",
+    marginBottom: 14,
   },
-  generalErrorText: {
+  alertText: {
     fontSize: 13,
-    fontWeight: "500",
     color: C.coral,
     flex: 1,
-    lineHeight: 17,
+    lineHeight: 19,
+  },
+  switchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    marginTop: Space.sm,
+  },
+  switchHint: {
+    fontSize: 14,
+    color: C.muted,
+  },
+  switchBtn: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 6,
+  },
+  switchLink: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: C.emerald,
   },
 });
