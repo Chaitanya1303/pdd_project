@@ -11,10 +11,11 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { AlertCircle, ShieldCheck } from "lucide-react-native";
+import { AlertCircle, Eye, EyeOff, ShieldCheck } from "lucide-react-native";
 import logoGlow from "../../assets/images/logo-glow.png";
 import { useApp } from "../context/AppContext";
 import { loginUser, registerUser } from "../services/api";
+import { supabase } from "../services/supabase";
 import { C, Fonts, Radius, Space } from "../theme/tokens";
 import { FieldInput, PrimaryButton, SectionCard } from "./ui/Primitives";
 
@@ -29,11 +30,13 @@ export function AuthScreen() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   const [emailError, setEmailError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [nameError, setNameError] = useState("");
   const [generalError, setGeneralError] = useState("");
+  const [resetNotice, setResetNotice] = useState("");
 
   const switchMode = (loginMode: boolean) => {
     setIsLogin(loginMode);
@@ -41,6 +44,27 @@ export function AuthScreen() {
     setPasswordError("");
     setNameError("");
     setGeneralError("");
+    setResetNotice("");
+  };
+
+  const handleForgotPassword = async () => {
+    setGeneralError("");
+    setResetNotice("");
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setEmailError("Enter your account email first to receive a reset link.");
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail);
+      if (error) throw error;
+      setResetNotice(`Password reset email sent to ${cleanEmail}. Check your inbox.`);
+    } catch (err: any) {
+      setGeneralError(err?.message || "Could not send password reset email.");
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   async function handleSubmit() {
@@ -179,14 +203,44 @@ export function AuthScreen() {
               autoCapitalize="none"
             />
 
-            <FieldInput
-              label="Password"
-              value={password}
-              onChangeText={setPassword}
-              placeholder="At least 8 characters"
-              error={passwordError}
-              secureTextEntry
-            />
+            <View style={{ position: "relative" }}>
+              <FieldInput
+                label="Password"
+                value={password}
+                onChangeText={setPassword}
+                placeholder="At least 8 characters"
+                error={passwordError}
+                secureTextEntry={!showPassword}
+              />
+              <Pressable
+                onPress={() => setShowPassword((v) => !v)}
+                accessibilityRole="button"
+                accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                style={{ position: "absolute", right: 12, top: 34, padding: 6 }}
+              >
+                {showPassword ? (
+                  <EyeOff size={17} color={C.muted} />
+                ) : (
+                  <Eye size={17} color={C.mint} />
+                )}
+              </Pressable>
+            </View>
+
+            {resetNotice ? (
+              <View style={[styles.alertBox, { backgroundColor: C.tealTint, borderColor: C.borderMint }]}>
+                <Text style={[styles.alertText, { color: C.mint }]}>{resetNotice}</Text>
+              </View>
+            ) : null}
+
+            {isLogin ? (
+              <Pressable
+                onPress={handleForgotPassword}
+                accessibilityRole="button"
+                style={{ alignSelf: "flex-end", marginBottom: 10 }}
+              >
+                <Text style={styles.switchLink}>Forgot password?</Text>
+              </Pressable>
+            ) : null}
 
             <PrimaryButton
               label={isLogin ? "Sign in" : "Create account"}
