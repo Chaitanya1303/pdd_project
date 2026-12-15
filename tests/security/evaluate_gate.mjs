@@ -22,11 +22,14 @@ let highCount = 0;
 let mediumCount = 0;
 let lowCount = 0;
 
+const criticalDetails = [];
 const semgrepFindings = Array.isArray(semgrep?.results) ? semgrep.results : [];
 for (const r of semgrepFindings) {
   const sev = String(r.extra?.severity || "").toUpperCase();
-  if (sev === "ERROR" || sev === "CRITICAL") criticalCount += 1;
-  else if (sev === "WARNING" || sev === "HIGH") highCount += 1;
+  if (sev === "ERROR" || sev === "CRITICAL") {
+    criticalCount += 1;
+    criticalDetails.push(`Semgrep [${sev}] ${r.check_id} at ${r.path}:${r.start?.line}`);
+  } else if (sev === "WARNING" || sev === "HIGH") highCount += 1;
   else lowCount += 1;
 }
 
@@ -36,8 +39,11 @@ let trivyHigh = 0;
 for (const target of trivyResults) {
   for (const v of target.Vulnerabilities || []) {
     const sev = String(v.Severity || "").toUpperCase();
-    if (sev === "CRITICAL") { criticalCount += 1; trivyCrit += 1; }
-    else if (sev === "HIGH") { highCount += 1; trivyHigh += 1; }
+    if (sev === "CRITICAL") {
+      criticalCount += 1;
+      trivyCrit += 1;
+      criticalDetails.push(`Trivy [CRITICAL] ${v.VulnerabilityID} in ${v.PkgName}@${v.InstalledVersion}`);
+    } else if (sev === "HIGH") { highCount += 1; trivyHigh += 1; }
     else if (sev === "MEDIUM") mediumCount += 1;
     else lowCount += 1;
   }
@@ -45,6 +51,11 @@ for (const target of trivyResults) {
 
 const leakCount = Array.isArray(gitleaks) ? gitleaks.length : 0;
 criticalCount += leakCount;
+if (Array.isArray(gitleaks)) {
+  for (const g of gitleaks) {
+    criticalDetails.push(`Gitleaks [${g.RuleID}] at ${g.File}:${g.StartLine}`);
+  }
+}
 
 const auditMeta = npmAudit?.metadata?.vulnerabilities || {};
 const npmCrit = Number(auditMeta.critical || 0);
@@ -80,6 +91,10 @@ console.log(summaryText);
 
 if (process.env.GITHUB_STEP_SUMMARY) {
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summaryText, "utf8");
+}
+
+if (criticalDetails.length > 0) {
+  console.error("Critical findings detected:\n" + criticalDetails.join("\n"));
 }
 
 if (criticalCount > 0 && process.env.ENFORCE_CRITICAL_GATE !== "false") {

@@ -1,0 +1,5 @@
+[allowlist]
+  description = "Ignore explicit non-secret CI test placeholders"
+  regexes = [
+    '''ci-(unit-test|500-test|security-perf|baseline-load-test)-(key|secret|gemini-key|jwt-secret)''',
+  ]
