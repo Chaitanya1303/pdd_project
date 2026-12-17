@@ -17,7 +17,7 @@ test("sends only the image and task to an explicitly enabled HTTPS service", asy
     assert.equal(init?.redirect, "error");
     return new Response(JSON.stringify(result));
   };
-  assert.deepEqual(await getVisionScores(config, "skin", image, fetcher), result.scores);
+  assert.deepEqual(await getVisionScores(config, "skin", image, fetcher), { scores: result.scores, outputMode: "multilabel" });
   assert.equal(called, true);
 });
 
@@ -40,12 +40,19 @@ test("rejects wrong task, labels, invalid probabilities, and malformed responses
 
 test("accepts independent scores that do not sum to one", async () => {
   const scores = { mild: 0.2, severe: 0.2 };
-  assert.deepEqual(await getVisionScores(config, "skin", image, service({ ...result, scores })), scores);
+  assert.deepEqual(await getVisionScores(config, "skin", image, service({ ...result, scores })), { scores, outputMode: "multilabel" });
 });
 
 test("accepts a single binary target", async () => {
   assert.deepEqual(await getVisionScores({ ...config, labels: "mild" }, "skin", image,
-    service({ ...result, scores: { mild: 0.2 } })), { mild: 0.2 });
+    service({ ...result, scores: { mild: 0.2 } })), { scores: { mild: 0.2 }, outputMode: "multilabel" });
+});
+
+test("validates multiclass scores and preserves their meaning", async () => {
+  const response = { ...result, output_mode: "multiclass" };
+  assert.deepEqual(await getVisionScores(config, "skin", image, service(response)), { scores: result.scores, outputMode: "multiclass" });
+  assert.equal(await getVisionScores(config, "skin", image, service({ ...response, scores: { mild: 0.2, severe: 0.2 } })), null);
+  assert.equal(await getVisionScores(config, "skin", image, service({ ...response, output_mode: "unknown" })), null);
 });
 
 test("service failures and oversized responses safely fall back", async () => {

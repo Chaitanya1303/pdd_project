@@ -57,6 +57,14 @@ class ServiceTests(unittest.TestCase):
         body["image"] = "data:image/png;base64,%%%"
         self.assertEqual(self.client.post("/predict", headers=self.headers, json=body).status_code, 400)
 
+    def test_multiclass_scores_are_normalized(self):
+        self.client.app.state.model["output_mode"] = "multiclass"
+        response = self.client.post("/predict", headers=self.headers,
+                                    json={"image": self.image, "analysisType": "skin"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["output_mode"], "multiclass")
+        self.assertAlmostEqual(sum(response.json()["scores"].values()), 1.0, places=6)
+
 
 if __name__ == "__main__":
     unittest.main()

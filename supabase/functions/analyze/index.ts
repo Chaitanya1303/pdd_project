@@ -53,15 +53,19 @@ Deno.serve(async (req: Request) => {
         ? `Previous Scores Context (Last Scan): Glow Score: ${Number(previousScores.glowScore) || 0}, Skin Score: ${Number(previousScores.skinScore) || 0}, Hair Score: ${Number(previousScores.hairScore) || 0}, Nutrition Score: ${Number(previousScores.nutritionScore) || 0}. Use this context to track progress and adjust the new scores dynamically.`
         : "This is their first scan. Establish a baseline score.";
 
+      // Task-specific settings allow distinct skin and hair checkpoints to run together.
+      // The original VISION_MODEL_* settings remain supported for one configured task.
+      const taskPrefix = analysisType === "skin" ? "VISION_SKIN" : "VISION_HAIR";
+      const taskUrl = Deno.env.get(`${taskPrefix}_URL`);
       const visionScores = await getVisionScores({
         enabled: Deno.env.get("VISION_MODEL_ENABLED"),
-        url: Deno.env.get("VISION_MODEL_URL"),
-        token: Deno.env.get("VISION_MODEL_TOKEN"),
-        task: Deno.env.get("VISION_MODEL_TASK"),
-        labels: Deno.env.get("VISION_MODEL_LABELS"),
+        url: taskUrl ?? Deno.env.get("VISION_MODEL_URL"),
+        token: taskUrl ? Deno.env.get(`${taskPrefix}_TOKEN`) : Deno.env.get("VISION_MODEL_TOKEN"),
+        task: taskUrl ? analysisType : Deno.env.get("VISION_MODEL_TASK"),
+        labels: taskUrl ? Deno.env.get(`${taskPrefix}_LABELS`) : Deno.env.get("VISION_MODEL_LABELS"),
       }, analysisType, image);
       const visionContext = visionScores
-        ? `Experimental image classifier output (independent, uncalibrated scores, not diagnoses or evidence of unrelated features): ${JSON.stringify(visionScores)}. Treat as uncertain and do not infer untrained characteristics from these labels.`
+        ? `Experimental image classifier output (${visionScores.outputMode === "multiclass" ? "mutually exclusive class scores" : "independent label scores"}; uncalibrated, not diagnoses or evidence of unrelated features): ${JSON.stringify(visionScores.scores)}. Treat as uncertain and do not infer untrained characteristics from these labels.`
         : "";
       const userText = `Analysis Target: ${analysisType.toUpperCase()}\nUser diagnostic answers: ${JSON.stringify(sanitizedAnswers)}\nSleep: ${Number(dailyLog?.sleep) || 0}h, Stress: ${Number(dailyLog?.stress) || 0}/5, Water: ${Number(dailyLog?.water) || 0} glasses\nSkincare/Haircare products: ${sanitizedProducts}\n${prevCtx}\n${visionContext}\nReturn the required JSON only.`;
 

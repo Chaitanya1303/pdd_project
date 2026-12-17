@@ -30,12 +30,17 @@ def load_model(path):
     checkpoint = torch.load(path, map_location="cpu", weights_only=True)
     labels = checkpoint.get("labels")
     metadata = checkpoint.get("metadata", {})
+    output_mode = checkpoint.get("output_mode", "multilabel")
+    if output_mode not in ("multilabel", "multiclass"):
+        raise ValueError("Unsupported checkpoint output mode")
     if checkpoint.get("architecture") != "resnet18":
         raise ValueError("Only resnet18 checkpoints are supported")
     if not isinstance(labels, list) or not 1 <= len(labels) <= 20 or any(
         not isinstance(label, str) or not LABEL.fullmatch(label) for label in labels
     ) or len(set(labels)) != len(labels):
         raise ValueError("Checkpoint must contain 1–20 unique lowercase label IDs")
+    if output_mode == "multiclass" and len(labels) < 2:
+        raise ValueError("A multiclass checkpoint requires at least two labels")
     if not isinstance(metadata, dict) or metadata.get("analysis_type") not in ("skin", "hair"):
         raise ValueError("Checkpoint metadata.analysis_type must be skin or hair")
     size = checkpoint.get("image_size")
@@ -56,7 +61,7 @@ def load_model(path):
         transforms.Resize((size, size)), transforms.ToTensor(),
         transforms.Normalize(mean=mean, std=std),
     ])
-    return {"network": network, "labels": labels, "analysis_type": metadata["analysis_type"],
+    return {"network": network, "labels": labels, "analysis_type": metadata["analysis_type"], "output_mode": output_mode,
             "transform": transform, "id": "resnet18-" + digest}
 
 
@@ -103,10 +108,11 @@ def predict_image(image_data, model):
             Image.DecompressionBombWarning):
         raise HTTPException(400, "Invalid image") from None
     with torch.inference_mode():
-        probabilities = torch.sigmoid(model["network"](tensor))[0].tolist()
+        logits = model["network"](tensor)
+        probabilities = (torch.softmax(logits, dim=1) if model.get("output_mode") == "multiclass" else torch.sigmoid(logits))[0].tolist()
     if len(probabilities) != len(model["labels"]) or not all(math.isfinite(p) and 0 <= p <= 1 for p in probabilities):
         raise HTTPException(500, "Model returned invalid scores")
-    return {"analysis_type": model["analysis_type"],
+    return {"analysis_type": model["analysis_type"], "output_mode": model.get("output_mode", "multilabel"),
             "model": {"id": model["id"], "architecture": "resnet18"},
             "scores": dict(zip(model["labels"], probabilities))}
 

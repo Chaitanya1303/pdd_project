@@ -1,0 +1,67 @@
+{
+  "dataset": "Hair Diseases (Kaggle dataset v1)",
+  "dataset_url": "https://www.kaggle.com/datasets/sundarannamalai/hair-diseases",
+  "publisher_license": "CC BY-NC-SA 4.0 (from Kaggle API)",
+  "source_manifest_url": "https://github.com/RiddhiGopalani/ScalpTrack/blob/main/data/manifests/kaggle_hair_diseases_splits_v2.csv",
+  "source_manifest_sha256": "0a26898f56134e59368137836dca640b2237f5b9ec5bd5721cbaee7393eb118f",
+  "selection": "One first listed image per v2 photo group, after excluding all images in mixed-class photo groups and rows marked excluded. Original ZIP member CRC verified; PIL verify all images.",
+  "limitations": "No patient identifiers. The group refers to an estimated duplicate photograph, not a patient. Unknown original image provenance and consent. Some classes contain only 4 validation or 5 test photo groups. No healthy or dandruff class. Image-level labels are folders and do not establish diagnosis or absence of other conditions. Research only; not independently validated.",
+  "counts": {
+    "test": 126,
+    "train": 646,
+    "val": 146
+  },
+  "class_counts": {
+    "alopecia_areata": {
+      "test": 5,
+      "train": 28,
+      "val": 4
+    },
+    "contact_dermatitis": {
+      "train": 109,
+      "val": 15,
+      "test": 6
+    },
+    "folliculitis": {
+      "train": 30,
+      "val": 5,
+      "test": 5
+    },
+    "head_lice": {
+      "train": 43,
+      "test": 15,
+      "val": 13
+    },
+    "lichen_planus": {
+      "val": 9,
+      "test": 8,
+      "train": 28
+    },
+    "male_pattern_baldness": {
+      "train": 42,
+      "test": 8,
+      "val": 7
+    },
+    "psoriasis": {
+      "train": 25,
+      "val": 5,
+      "test": 7
+    },
+    "seborrheic_dermatitis": {
+      "train": 87,
+      "test": 10,
+      "val": 11
+    },
+    "telogen_effluvium": {
+      "val": 9,
+      "test": 7,
+      "train": 30
+    },
+    "tinea_capitis": {
+      "train": 224,
+      "test": 55,
+      "val": 68
+    }
+  },
+  "manifest_sha256": "979409061b651aa2cf16ebdbcd43fff75e82120d75c105ee2f88a7fafa62c305"
+}

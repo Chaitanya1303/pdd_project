@@ -16,7 +16,7 @@ export async function getVisionScores(
   analysisType: "skin" | "hair",
   image: unknown,
   fetcher: typeof fetch = fetch,
-): Promise<Record<string, number> | null> {
+): Promise<{ scores: Record<string, number>; outputMode: "multilabel" | "multiclass" } | null> {
   try {
     if (config.enabled !== "true" || config.task !== analysisType || !config.url || !config.token) return null;
     const url = new URL(config.url);
@@ -52,11 +52,15 @@ export async function getVisionScores(
     if (!data || typeof data !== "object" || Array.isArray(data)) return null;
     const result = data as Record<string, unknown>;
     if (result.analysis_type !== analysisType || !result.scores || typeof result.scores !== "object" || Array.isArray(result.scores)) return null;
+    const outputMode = result.output_mode ?? "multilabel";
+    if (outputMode !== "multilabel" && outputMode !== "multiclass") return null;
     const scores = result.scores as Record<string, unknown>;
     if (Object.keys(scores).length !== labels.length || labels.some((label) =>
       !Object.hasOwn(scores, label) || typeof scores[label] !== "number" ||
       !Number.isFinite(scores[label]) || (scores[label] as number) < 0 || (scores[label] as number) > 1)) return null;
-    return Object.fromEntries(labels.map((label) => [label, scores[label] as number]));
+    const values = labels.map((label) => scores[label] as number);
+    if (outputMode === "multiclass" && (labels.length < 2 || Math.abs(values.reduce((a, b) => a + b, 0) - 1) > 0.001)) return null;
+    return { scores: Object.fromEntries(labels.map((label, i) => [label, values[i]])), outputMode };
   } catch {
     // Do not log user images, provider errors, or credentials.
     return null;
