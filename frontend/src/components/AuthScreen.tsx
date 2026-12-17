@@ -235,6 +235,7 @@ export function AuthScreen() {
               error={emailError}
               keyboardType="email-address"
               autoCapitalize="none"
+              autoComplete="email"
             />
 
             <View style={{ position: "relative" }}>
@@ -245,6 +246,8 @@ export function AuthScreen() {
                 placeholder="At least 8 characters"
                 error={passwordError}
                 secureTextEntry={!showPassword}
+                autoComplete={isLogin ? "current-password" : "new-password"}
+                style={{ paddingRight: 44 }}
               />
               <Pressable
                 onPress={() => setShowPassword((v) => !v)}
